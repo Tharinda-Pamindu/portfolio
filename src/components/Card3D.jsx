@@ -7,8 +7,8 @@ function Badge() {
   const badgeRef = useRef(null);
   
   // Load the portrait texture
-  // useTexture assumes it's in the public folder
-  const portrait = useTexture('/1.jpg');
+  // useTexture misses the Vite base URL when using an absolute path on GitHub Pages
+  const portrait = useTexture(`${import.meta.env.BASE_URL}1.jpg`);
   portrait.colorSpace = THREE.SRGBColorSpace;
 
   return (
