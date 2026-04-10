@@ -12,12 +12,11 @@ function Badge() {
 
   return (
     <PresentationControls
-      global={false} 
+      global={true}  // global=true captures touch anywhere on the canvas (essential for mobile)
       cursor={true}
       snap={false}
       speed={1.5}
       zoom={1.1}
-      // Removed polar and azimuth limits to allow full 360 degree rotation
     >
       <Float
         speed={2} 
@@ -114,7 +113,14 @@ function Badge() {
 
 export default function Card3D() {
   return (
-    <Canvas camera={{ position: [0, 0, 8], fov: 40 }}>
+    <Canvas
+      camera={{ position: [0, 0, 8], fov: 40 }}
+      style={{ touchAction: 'none' }}  /* Prevents browser from stealing touch events for scroll/zoom */
+      onCreated={({ gl }) => {
+        // Ensure the renderer's DOM element captures pointer events from touch
+        gl.domElement.addEventListener('touchstart', e => e.preventDefault(), { passive: false })
+      }}
+    >
       {/* Lighting to highlight the badge */}
       <ambientLight intensity={0.4} />
       <directionalLight position={[10, 10, 10]} intensity={1.5} color="#00ff41" />
