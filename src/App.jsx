@@ -1,15 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Card3D from './components/Card3D';
 import Terminal from './components/Terminal';
 import Preloader from './components/Preloader';
 
-function App() {
-  const [ready, setReady] = useState(false);
+const formatDate = () => new Date().toLocaleString("en-US", {
+  month: "numeric", day: "numeric", year: "numeric",
+  hour: "numeric", minute: "numeric", second: "numeric"
+});
 
-  const currentDate = new Date().toLocaleString("en-US", {
-    month: "numeric", day: "numeric", year: "numeric", 
-    hour: "numeric", minute: "numeric", second: "numeric"
-  });
+function App() {
+  const [ready, setReady]           = useState(false);
+  const [currentDate, setCurrentDate] = useState(formatDate);
+
+  // Tick every second so the clock stays live
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentDate(formatDate()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <>
