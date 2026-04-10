@@ -27,8 +27,12 @@ function Badge() {
   const badgeRef = useRef(null);
   
   // import.meta.env.BASE_URL resolves to '/' with custom domain (set in vite.config.js)
-  const portrait = useTexture(`${import.meta.env.BASE_URL}1.jpg`);
+  const [portrait, qrTexture] = useTexture([
+    `${import.meta.env.BASE_URL}1.jpg`,
+    `${import.meta.env.BASE_URL}contact_qr.png`,
+  ]);
   portrait.colorSpace = THREE.SRGBColorSpace;
+  qrTexture.colorSpace = THREE.SRGBColorSpace;
 
   return (
     <PresentationControls
@@ -123,6 +127,28 @@ function Badge() {
           <Text position={[0.15, -1.8, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
             ACTIVE
           </Text>
+
+          {/* ===== BACK OF CARD ===== */}
+          <group position={[0, 0, -0.11]} rotation={[0, Math.PI, 0]}>
+            {/* "Scan to Connect" label */}
+            <Text
+              position={[0, 1.6, 0]}
+              fontSize={0.13}
+              color="#94a3b8"
+              letterSpacing={0.08}
+              anchorX="center"
+              anchorY="middle"
+            >
+              SCAN TO CONNECT
+            </Text>
+
+            {/* QR code image */}
+            <mesh position={[0, 0.2, 0]}>
+              <planeGeometry args={[2.2, 2.2]} />
+              <meshBasicMaterial map={qrTexture} />
+            </mesh>
+            
+          </group>
 
           {/* The subtle glass layer was removed because the main case is now fully glass */}
         </group>
