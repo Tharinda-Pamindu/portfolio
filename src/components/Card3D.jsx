@@ -15,11 +15,10 @@ function Badge() {
     <PresentationControls
       global={false} 
       cursor={true}
-      snap={true}
+      snap={false}
       speed={1.5}
       zoom={1.1}
-      polar={[-Math.PI / 4, Math.PI / 4]}
-      azimuth={[-Math.PI / 4, Math.PI / 4]}
+      // Removed polar and azimuth limits to allow full 360 degree rotation
     >
       <Float
         speed={2} 
@@ -28,9 +27,18 @@ function Badge() {
         floatingRange={[-0.1, 0.1]}
       >
         <group ref={badgeRef}>
-          {/* Main Badge Case */}
+          {/* Main Badge Case - Frosted Glass Effect */}
           <RoundedBox args={[2.8, 4.2, 0.2]} radius={0.15} smoothness={4}>
-            <meshStandardMaterial color="#1a1a1a" roughness={0.7} metalness={0.2} />
+            <meshPhysicalMaterial 
+              color="#ffffff" 
+              transmission={0.9} 
+              opacity={1} 
+              transparent={true} 
+              roughness={0.15} 
+              ior={1.5} 
+              thickness={0.5} 
+              metalness={0.1}
+            />
           </RoundedBox>
 
           {/* Top slot hole */}
@@ -38,47 +46,67 @@ function Badge() {
             <meshStandardMaterial color="#050510" />
           </RoundedBox>
 
-          {/* White inner frame for the photo */}
-          <RoundedBox args={[2.2, 2.2, 0.21]} position={[0, 0.3, 0]} radius={0.05} smoothness={4}>
+          {/* White inner frame for the photo (Shrunk & moved up) */}
+          <RoundedBox args={[1.8, 1.8, 0.21]} position={[0, 0.7, 0]} radius={0.05} smoothness={4}>
             <meshStandardMaterial color="#e0e0e0" roughness={0.3} metalness={0.1} />
           </RoundedBox>
 
           {/* The Portrait Image */}
-          <mesh position={[0, 0.3, 0.11]}>
-            <planeGeometry args={[2, 2]} />
+          <mesh position={[0, 0.7, 0.11]}>
+            <planeGeometry args={[1.6, 1.6]} />
             <meshBasicMaterial map={portrait} />
           </mesh>
 
-          {/* The Name / Logo section */}
-          <Text
-            position={[0, -1.2, 0.11]}
-            fontSize={0.25}
-            color="#00ff41"
-            anchorX="center"
-            anchorY="middle"
-          >
-            Tharinda
+          {/* --- FRONT DETAILS SECTION --- */}
+          
+          {/* Name & Title */}
+          <Text position={[0, -0.4, 0.11]} fontSize={0.17} color="#a0fff0" fontWeight={700} textAlign="center" anchorX="center" anchorY="middle" letterSpacing={0.02}>
+            Tharinda Wickramasinghe
           </Text>
-          <Text
-            position={[0, -1.5, 0.11]}
-            fontSize={0.25}
-            color="#00ff41"
-            anchorX="center"
-            anchorY="middle"
-          >
-            Pamindu
+          <Text position={[0, -0.65, 0.11]} fontSize={0.12} color="#a0fff0" anchorX="center" anchorY="middle" letterSpacing={0.05}>
+            Full Stack & Java Developer
+          </Text>
+          <Text position={[0, -0.85, 0.11]} fontSize={0.07} color="#cbd5e1" anchorX="center" anchorY="middle">
+            Ratnapura, Sri Lanka
           </Text>
 
-          {/* Subtle glass layer over everything */}
-          <RoundedBox args={[2.8, 4.2, 0.22]} radius={0.15} smoothness={4}>
-            <meshPhysicalMaterial 
-              transparent={true} 
-              opacity={0.1} 
-              roughness={0} 
-              transmission={0.5} 
-              thickness={0.5} 
-            />
-          </RoundedBox>
+          {/* Divider Line */}
+          <mesh position={[0, -1.0, 0.11]}>
+            <planeGeometry args={[2.4, 0.005]} />
+            <meshBasicMaterial color="#ffffff" transparent opacity={0.2} />
+          </mesh>
+
+          {/* LEFT COLUMN */}
+          <Text position={[-1.25, -1.25, 0.11]} fontSize={0.06} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05}>
+            EMAIL
+          </Text>
+          <Text position={[-1.25, -1.4, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
+            tharindapamindu@gmail.com
+          </Text>
+
+          <Text position={[-1.25, -1.65, 0.11]} fontSize={0.06} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05}>
+            VALID THRU
+          </Text>
+          <Text position={[-1.25, -1.8, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
+            10-04-2026
+          </Text>
+
+          {/* RIGHT COLUMN */}
+          <Text position={[0.15, -1.25, 0.11]} fontSize={0.06} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05}>
+            PHONE
+          </Text>
+          <Text position={[0.15, -1.4, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
+            +94 70 116 9524
+          </Text>
+
+          <Text position={[0.15, -1.65, 0.11]} fontSize={0.06} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05}>
+            STATUS
+          </Text>
+          <Text position={[0.15, -1.8, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
+            ACTIVE
+          </Text>
+
+          {/* The subtle glass layer was removed because the main case is now fully glass */}
         </group>
       </Float>
     </PresentationControls>

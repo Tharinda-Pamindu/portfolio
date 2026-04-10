@@ -4,7 +4,7 @@ export default function Terminal() {
   const [history, setHistory] = useState([
     { text: "SYSTEM BOOT... [OK]", type: "system" },
     { text: "tharinda@portfolio:~$ welcome", type: "command" },
-    { text: "Hi, I'm Tharinda Pamindu, a Software Developer.", type: "output" },
+    { text: "Hi, I'm Tharinda Wickramasinghe, a Software Developer.", type: "output" },
     { text: "Welcome to my interactive portfolio terminal!", type: "output" },
     { text: "Type 'help' to see available commands.", type: "output" }
   ]);
