@@ -9,11 +9,11 @@ function ResponsiveCamera() {
 
   useEffect(() => {
     if (size.width < 480) {
-      camera.position.z = 5.5;  // very close — fills majority of screen
+      camera.position.z = 7.5;  // phone
     } else if (size.width < 768) {
-      camera.position.z = 6.2;  // tablet-ish
+      camera.position.z = 7.8;  // large phone
     } else if (size.width < 900) {
-      camera.position.z = 7.0;  // stacked layout breakpoint
+      camera.position.z = 8.0;  // stacked layout breakpoint
     } else {
       camera.position.z = 8;    // desktop default
     }
