@@ -4,5 +4,5 @@ import react from '@vitejs/plugin-react'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  base: '/portfolio/', // Essential for GitHub Pages deployment under a sub-path
+  base: '/', // Custom domain — served at root, not a GitHub Pages subpath
 })

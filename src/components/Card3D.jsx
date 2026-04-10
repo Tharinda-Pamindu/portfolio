@@ -6,8 +6,7 @@ import * as THREE from 'three';
 function Badge() {
   const badgeRef = useRef(null);
   
-  // Load the portrait texture
-  // useTexture misses the Vite base URL when using an absolute path on GitHub Pages
+  // import.meta.env.BASE_URL resolves to '/' with custom domain (set in vite.config.js)
   const portrait = useTexture(`${import.meta.env.BASE_URL}1.jpg`);
   portrait.colorSpace = THREE.SRGBColorSpace;
 
