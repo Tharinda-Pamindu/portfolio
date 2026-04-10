@@ -1,7 +1,27 @@
-import React, { useRef } from 'react';
-import { Canvas } from '@react-three/fiber';
+import React, { useRef, useEffect } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
 import { Environment, Float, Preload, useTexture, RoundedBox, Text, PresentationControls } from '@react-three/drei';
 import * as THREE from 'three';
+
+// Moves the camera closer on small screens so the card fills the viewport properly
+function ResponsiveCamera() {
+  const { camera, size } = useThree();
+
+  useEffect(() => {
+    if (size.width < 480) {
+      camera.position.z = 5.5;  // very close — fills majority of screen
+    } else if (size.width < 768) {
+      camera.position.z = 6.2;  // tablet-ish
+    } else if (size.width < 900) {
+      camera.position.z = 7.0;  // stacked layout breakpoint
+    } else {
+      camera.position.z = 8;    // desktop default
+    }
+    camera.updateProjectionMatrix();
+  }, [size.width, camera]);
+
+  return null;
+}
 
 function Badge() {
   const badgeRef = useRef(null);
@@ -121,6 +141,7 @@ export default function Card3D() {
         gl.domElement.addEventListener('touchstart', e => e.preventDefault(), { passive: false })
       }}
     >
+      <ResponsiveCamera />
       {/* Lighting to highlight the badge */}
       <ambientLight intensity={0.4} />
       <directionalLight position={[10, 10, 10]} intensity={1.5} color="#00ff41" />
