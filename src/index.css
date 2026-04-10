@@ -89,6 +89,7 @@ body {
   align-items: center;
   justify-content: center;
   z-index: 1;
+  touch-action: none; /* Allow 3D card touch drag on mobile */
 }
 
 .pane-right {
