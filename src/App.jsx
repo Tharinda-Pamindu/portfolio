@@ -14,7 +14,7 @@ function App() {
       
       <header className="header">
         <div>
-          <h1>Tharinda Pamindu</h1>
+          <h1>Tharinda Wickramasinghe</h1>
           <p>Software Developer</p>
         </div>
         <div className="featured">
@@ -26,9 +26,7 @@ function App() {
         <div style={{ position: 'absolute', width: '100%', height: '100%' }}>
           <Card3D />
         </div>
-        <div style={{ position: 'absolute', bottom: '15%', color: '#00ff41', fontFamily: '"Space Mono", monospace' }}>
-          [Interactive 3D Card]
-        </div>
+        
       </main>
 
       <aside className="pane-right">
