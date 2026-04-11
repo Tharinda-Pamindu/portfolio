@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Card3D from './components/Card3D';
 import Terminal from './components/Terminal';
 import Preloader from './components/Preloader';
+import { useProfile } from './hooks/useProfile';
 
 const formatDate = () => new Date().toLocaleString("en-US", {
   month: "numeric", day: "numeric", year: "numeric",
@@ -9,8 +10,9 @@ const formatDate = () => new Date().toLocaleString("en-US", {
 });
 
 function App() {
-  const [ready, setReady]           = useState(false);
+  const [ready, setReady]            = useState(false);
   const [currentDate, setCurrentDate] = useState(formatDate);
+  const { data: profile }             = useProfile();
 
   // Tick every second so the clock stays live
   useEffect(() => {
@@ -30,8 +32,8 @@ function App() {
         
         <header className="header">
           <div>
-            <h1>Tharinda Wickramasinghe</h1>
-            <p>Software Developer</p>
+            <h1>{profile?.name ?? 'Tharinda Wickramasinghe'}</h1>
+            <p>{profile?.title ?? 'Software Developer'}</p>
           </div>
           <div className="featured">
             Featured on <span>Portfolio</span> ↗

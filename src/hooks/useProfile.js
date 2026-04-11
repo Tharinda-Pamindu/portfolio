@@ -1,0 +1,82 @@
+import { useState, useEffect } from 'react';
+import { doc, getDoc, collection, getDocs, query, orderBy } from 'firebase/firestore';
+import { db } from '../firebase';
+
+// Fallback data shown while loading or if Firestore is unavailable
+const DEFAULTS = {
+  name:      'Tharinda Wickramasinghe',
+  title:     'Full Stack & Java Developer',
+  location:  'Ratnapura, Sri Lanka',
+  idNo:      '123456',
+  email:     'tharindapamindu@gmail.com',
+  phone:     '+94 70 116 9524',
+  validThru: '10-04-2026',
+  status:    'ACTIVE',
+  website:   'tharinda-wickramasinghe.me',
+  skills:     [],
+  projects:   [],
+  experience: [],
+  certifications: [],
+};
+
+export function useProfile() {
+  const [data, setData]       = useState(DEFAULTS);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState(null);
+
+  useEffect(() => {
+    async function fetchAll() {
+      try {
+        // Fetch sequentially or handle promises so one failure doesn't crash all of them
+        const loadCollection = async (collName) => {
+          try {
+            const snap = await getDocs(collection(db, collName));
+            return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          } catch (e) {
+            console.error(`Failed to load ${collName}:`, e.message);
+            return [];
+          }
+        };
+
+        const loadProfile = async () => {
+          try {
+            const snap = await getDoc(doc(db, 'profile', 'main'));
+            return snap.exists() ? snap.data() : {};
+          } catch (e) {
+            console.error('Failed to load profile/main:', e.message);
+            return {};
+          }
+        };
+
+        const profileRaw  = await loadProfile();
+        const skillRaw    = await loadCollection('skill');
+        const projects    = await loadCollection('projects');
+        const experience  = await loadCollection('experience');
+        const certs       = await loadCollection('certification');
+
+        // Format skills to A->Z sorted
+        const skills = skillRaw
+          .map(d => ({ category: d.id, items: d.name ?? d.items ?? '' }))
+          .sort((a, b) => a.category.localeCompare(b.category));
+
+        setData({
+          ...DEFAULTS,
+          ...profileRaw,
+          skills:         skills.length     ? skills         : DEFAULTS.skills,
+          projects:       projects.length   ? projects       : DEFAULTS.projects,
+          experience:     experience.length ? experience     : DEFAULTS.experience,
+          certifications: certs.length      ? certs          : DEFAULTS.certifications,
+        });
+      } catch (err) {
+        console.error('Critical Firestore fetch error:', err);
+        setError(err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchAll();
+  }, []);
+
+  return { data, loading, error };
+}

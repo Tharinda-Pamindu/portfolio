@@ -2,6 +2,7 @@ import React, { useRef, useEffect } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Environment, Float, Preload, useTexture, RoundedBox, Text, PresentationControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { useProfile } from '../hooks/useProfile';
 
 // Moves the camera closer on small screens so the card fills the viewport properly
 function ResponsiveCamera() {
@@ -25,6 +26,7 @@ function ResponsiveCamera() {
 
 function Badge() {
   const badgeRef = useRef(null);
+  const { data: profile } = useProfile();
   
   // import.meta.env.BASE_URL resolves to '/' with custom domain (set in vite.config.js)
   const [portrait, qrTexture] = useTexture([
@@ -83,13 +85,13 @@ function Badge() {
           
           {/* Name & Title */}
           <Text position={[0, -0.4, 0.11]} fontSize={0.17} color="#a0fff0" fontWeight={700} textAlign="center" anchorX="center" anchorY="middle" letterSpacing={0.02}>
-            Tharinda Wickramasinghe
+            {profile?.name ?? 'Tharinda Wickramasinghe'}
           </Text>
           <Text position={[0, -0.65, 0.11]} fontSize={0.12} color="#a0fff0" anchorX="center" anchorY="middle" letterSpacing={0.05}>
-            Full Stack & Java Developer
+            {profile?.title ?? 'Full Stack & Java Developer'}
           </Text>
           <Text position={[0, -0.85, 0.11]} fontSize={0.07} color="#cbd5e1" anchorX="center" anchorY="middle">
-            Ratnapura, Sri Lanka
+            {profile?.location ?? 'Ratnapura, Sri Lanka'}
           </Text>
 
           {/* Divider Line */}
@@ -103,14 +105,14 @@ function Badge() {
             EMAIL
           </Text>
           <Text position={[-1.25, -1.4, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
-            tharindapamindu@gmail.com
+            {profile?.email ?? 'tharindapamindu@gmail.com'}
           </Text>
 
           <Text position={[-1.25, -1.65, 0.11]} fontSize={0.06} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05}>
             VALID THRU
           </Text>
           <Text position={[-1.25, -1.8, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
-            10-04-2026
+            {profile?.validThru ?? '15-10-2037'}
           </Text>
 
           {/* RIGHT COLUMN */}
@@ -118,14 +120,14 @@ function Badge() {
             PHONE
           </Text>
           <Text position={[0.15, -1.4, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
-            +94 70 116 9524
+            {profile?.phone ?? '+94 70 116 9524'}
           </Text>
 
           <Text position={[0.15, -1.65, 0.11]} fontSize={0.06} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05}>
             STATUS
           </Text>
           <Text position={[0.15, -1.8, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
-            ACTIVE
+            {profile?.status ?? 'ACTIVE'}
           </Text>
 
           {/* ===== BACK OF CARD ===== */}
