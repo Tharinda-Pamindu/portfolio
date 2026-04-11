@@ -106,12 +106,13 @@ function getResponse(cmd) {
           lines.push({ text: `    ${p.description || p.about}`, type: 'system' });
         }
 
-        if (p.stack && String(p.stack).trim()) {
-           lines.push({ text: `       ${"Stack".padEnd(12)}: ${p.stack}`, type: 'dim' });
+        if ((p.stack || p.technologies) && String(p.stack || p.technologies).trim()) {
+           const label = p.stack ? "Stack" : "Technologies";
+           lines.push({ text: `       ${label.padEnd(12)}: ${p.stack || p.technologies}`, type: 'dim' });
         }
 
         for (const [key, val] of Object.entries(p)) {
-          if (!['id', 'name', 'title', 'stack', 'description', 'about', 'order'].includes(key)) {
+          if (!['id', 'name', 'title', 'stack', 'technologies', 'description', 'about', 'order'].includes(key)) {
              if (val && String(val).trim() !== '') {
                  // Replace underscores with spaces
                  const cleanKey = key.replace(/_/g, ' ');
