@@ -41,6 +41,7 @@ function getResponse(cmd) {
         { text: "----                -----------", type: 'header' },
         { text: "help              - Show available commands", type: 'output' },
         { text: "about             - About me", type: 'output' },
+        { text: "education         - View my education background", type: 'output' },
         { text: "projects          - View my recent work", type: 'output' },
         { text: "skills            - List my technical skills", type: 'output' },
         { text: "experience        - Show my work history", type: 'output' },
@@ -49,22 +50,89 @@ function getResponse(cmd) {
         { text: "clear             - Clear terminal", type: 'output' },
       ];
 
-    case 'about':
-      return [
-        { text: `  Name    : ${_profile?.name     ?? 'Tharinda Wickramasinghe'}`, type: 'output' },
-        { text: `  Role    : ${_profile?.title    ?? 'Full Stack & Java Developer'}`, type: 'output' },
-        { text: `  Location: ${_profile?.location ?? 'Ratnapura, Sri Lanka'}`, type: 'output' },
-        { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive 3D web experiences'}`, type: 'output' },
-      ];
+    case 'about': {
+      const aboutText = _profile?.about?.me || _profile?.about?.description || _profile?.about?.text;
+      
+      if (!aboutText || typeof aboutText !== 'string') {
+        // Fallback if no specific about document exists
+        return [
+          { text: `  Name    : ${_profile?.name     ?? 'Tharinda Wickramasinghe'}`, type: 'output' },
+          { text: `  Role    : ${_profile?.title    ?? 'Full Stack & Java Developer'}`, type: 'output' },
+          { text: `  Location: ${_profile?.location ?? 'Ratnapura, Sri Lanka'}`, type: 'output' },
+          { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive 3D web experiences'}`, type: 'output' },
+        ];
+      }
+
+      // Smart Parsing: Convert "{+}" into newline bullet points
+      try {
+        const parts = aboutText.split('{+}').map(p => p.trim()).filter(Boolean);
+        if (!parts.length) return fallback;
+        
+        // Handle explicit literal '\n' characters just in case the user typed \n manually
+        const firstSection = parts[0].replace(/\\n/g, '\n');
+        const introSubParts = firstSection.split('\n').map(s => s.trim()).filter(Boolean);
+        const res = [];
+        for (const p of introSubParts) {
+           res.push({ text: `  ${p}`, type: 'output' });
+        }
+
+        for (let i = 1; i < parts.length; i++) {
+          const section = parts[i].replace(/\\n/g, '\n');
+          const subParts = section.split('\n').map(p => p.trim()).filter(Boolean);
+          
+          if (!subParts.length) continue;
+          
+          res.push({ text: `    • ${subParts[0]}`, type: 'dim' });
+
+          for (let j = 1; j < subParts.length; j++) {
+             res.push({ text: `  ${subParts[j]}`, type: 'output' });
+          }
+        }
+        return res;
+      } catch (err) {
+        console.error("Error parsing about text:", err);
+        return fallback;
+      }
+    }
 
     case 'projects': {
       const projects = _profile?.projects ?? [];
       if (!projects.length) return [{ text: "  No projects found. Add them in Firestore!", type: 'dim' }];
-      return projects.flatMap((p, i) => [
-        { text: `  [${i + 1}] ${p.name}`, type: 'output' },
-        p.description ? { text: `       ${p.description}`, type: 'dim' } : null,
-        { text: `       Stack : ${p.stack}`, type: 'dim' },
-      ]).filter(Boolean);
+      return projects.flatMap((p, i) => {
+        const title = p.name || p.title || p.id || 'Project';
+        const lines = [{ text: `  [${i + 1}] ${title}`, type: 'output' }];
+        
+        if ((p.description || p.about) && String(p.description || p.about).trim()) {
+          lines.push({ text: `    ${p.description || p.about}`, type: 'system' });
+        }
+
+        if (p.stack && String(p.stack).trim()) {
+           lines.push({ text: `       ${"Stack".padEnd(12)}: ${p.stack}`, type: 'dim' });
+        }
+
+        for (const [key, val] of Object.entries(p)) {
+          if (!['id', 'name', 'title', 'stack', 'description', 'about', 'order'].includes(key)) {
+             if (val && String(val).trim() !== '') {
+                 // Replace underscores with spaces
+                 const cleanKey = key.replace(/_/g, ' ');
+                 const formattedKey = cleanKey.charAt(0).toUpperCase() + cleanKey.slice(1);
+                 
+                 // Identify links
+                 const isLink = typeof val === 'string' && (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('www.'));
+                 // Ensure valid URL for href
+                 const href = isLink ? (val.startsWith('www.') ? `http://${val}` : val) : undefined;
+                 
+                 lines.push({ 
+                     text: isLink ? `       [ ${formattedKey} ]` : `       ${formattedKey.padEnd(12)}: ${val}`, 
+                     type: isLink ? 'command' : 'dim',
+                     link: href
+                 });
+             }
+          }
+        }
+        if (i < projects.length - 1) lines.push({ text: '', type: 'spacer' });
+        return lines;
+      });
     }
 
     case 'skills': {
@@ -80,10 +148,37 @@ function getResponse(cmd) {
     case 'experience': {
       const exp = _profile?.experience ?? [];
       if (!exp.length) return [{ text: "  No experience found. Add them in Firestore!", type: 'dim' }];
-      return exp.flatMap(e => [
-        { text: `  [${e.period}]  ${e.role} @ ${e.company}`, type: 'output' },
-        e.description ? { text: `                  ${e.description}`, type: 'dim' } : null,
-      ]).filter(Boolean);
+      return exp.flatMap((e, i) => {
+        const title = e.role || e.title || e.position || e.id || 'Experience';
+        const lines = [{ text: `  [${i + 1}] ${title}`, type: 'output' }];
+        
+        if (e.period && String(e.period).trim()) {
+          lines.push({ text: `       ${"Period".padEnd(12)}: ${e.period}`, type: 'dim' });
+        }
+        if ((e.company || e.where) && String(e.company || e.where).trim()) {
+          lines.push({ text: `       ${"Company".padEnd(12)}: ${e.company || e.where}`, type: 'dim' });
+        }
+
+        // Display remaining custom fields ONLY IF they are not empty
+        for (const [key, val] of Object.entries(e)) {
+          if (!['id', 'role', 'title', 'position', 'company', 'where', 'description', 'work', 'period', 'order'].includes(key)) {
+             if (val && String(val).trim() !== '') {
+                 // Replace underscores with spaces for prettier output (e.g. "related_to" -> "Related to")
+                 const cleanKey = key.replace(/_/g, ' ');
+                 const formattedKey = cleanKey.charAt(0).toUpperCase() + cleanKey.slice(1);
+                 lines.push({ text: `       ${formattedKey.padEnd(12)}: ${val}`, type: 'dim' });
+             }
+          }
+        }
+
+        // Add 'work' or 'description' as a paragraph at the end
+        if ((e.description || e.work) && String(e.description || e.work).trim()) {
+          lines.push({ text: ``, type: 'dim' }); // Empty line for neatness
+          lines.push({ text: `       ${e.description || e.work}`, type: 'dim' });
+        }
+        if (i < exp.length - 1) lines.push({ text: '', type: 'spacer' });
+        return lines;
+      });
     }
 
     case 'certifications': {
@@ -95,27 +190,60 @@ function getResponse(cmd) {
         const lines = [{ text: `  [${i + 1}] ${title}`, type: 'output' }];
         
         if (c.issuer || c.organization) {
-          lines.push({ text: `       Issued by : ${c.issuer || c.organization}`, type: 'dim' });
+          lines.push({ text: `       ${"Issued by".padEnd(12)}: ${c.issuer || c.organization}`, type: 'dim' });
         }
         if (c.year || c.date) {
-          lines.push({ text: `       Date      : ${c.year || c.date}`, type: 'dim' });
+          lines.push({ text: `       ${"Date".padEnd(12)}: ${c.year || c.date}`, type: 'dim' });
         }
 
         // Catch any other custom fields they might have added
         for (const [key, val] of Object.entries(c)) {
           if (!['id', 'name', 'title', 'issuer', 'organization', 'year', 'date', 'order'].includes(key)) {
-             // Capitalize first letter of the key
-             const formattedKey = key.charAt(0).toUpperCase() + key.slice(1);
-             lines.push({ text: `       ${formattedKey.padEnd(9)} : ${val}`, type: 'dim' });
+             if (val && String(val).trim() !== '') {
+                 const cleanKey = key.replace(/_/g, ' ');
+                 const formattedKey = cleanKey.charAt(0).toUpperCase() + cleanKey.slice(1);
+                 lines.push({ text: `       ${formattedKey.padEnd(12)}: ${val}`, type: 'dim' });
+             }
           }
         }
+        if (i < certs.length - 1) lines.push({ text: '', type: 'spacer' });
+        return lines;
+      });
+    }
+
+    case 'education': {
+      const edu = _profile?.education ?? [];
+      if (!edu.length) return [{ text: "  No education found. Add them in Firestore!", type: 'dim' }];
+      return edu.flatMap((e, i) => {
+        // Fallback robust names
+        const title = e.degree || e.course || e.title || e.name || e.id || 'Unknown Education';
+        const lines = [{ text: `  [${i + 1}] ${title}`, type: 'output' }];
+        
+        if (e.school || e.institution || e.university || e.institute) {
+          lines.push({ text: `       ${"Institution".padEnd(12)}: ${e.school || e.institution || e.university || e.institute}`, type: 'dim' });
+        }
+        if (e.year || e.period || e.date) {
+          lines.push({ text: `       ${"Period".padEnd(12)}: ${e.year || e.period || e.date}`, type: 'dim' });
+        }
+
+        // Display remaining custom fields
+        for (const [key, val] of Object.entries(e)) {
+          if (!['id', 'degree', 'course', 'title', 'name', 'school', 'institution', 'university', 'institute', 'year', 'period', 'date', 'order'].includes(key)) {
+             if (val && String(val).trim() !== '') {
+                 const cleanKey = key.replace(/_/g, ' ');
+                 const formattedKey = cleanKey.charAt(0).toUpperCase() + cleanKey.slice(1);
+                 lines.push({ text: `       ${formattedKey.padEnd(12)}: ${val}`, type: 'dim' });
+             }
+          }
+        }
+        if (i < edu.length - 1) lines.push({ text: '', type: 'spacer' });
         return lines;
       });
     }
 
     case 'contact':
       return [
-        { text: `  Email   : ${_profile?.email   ?? 'tharindapamindu@gmail.com'}`, type: 'output' },
+        { text: `  Email   : ${_profile?.email   ?? 'contact@tharinda-wickramasinghe.me'}`, type: 'output' },
         { text: `  Phone   : ${_profile?.phone   ?? '+94 70 116 9524'}`, type: 'output' },
         { text: `  GitHub  : github.com/Tharinda-Pamindu`, type: 'output' },
         { text: `  Web     : ${_profile?.website ?? 'tharinda-wickramasinghe.me'}`, type: 'output' },
@@ -167,7 +295,7 @@ export default function Terminal() {
 
     // Empty / spacer lines: add instantly then keep going
     if (!line.text || line.type === 'spacer') {
-      setHistory(prev => [...prev, line]);
+      setHistory(prev => [...prev, { ...line, type: 'spacer' }]);
       setTimeout(processQueue, 80);
       return;
     }
@@ -308,8 +436,9 @@ export default function Terminal() {
         gap: '1px',
       }}>
         {history.map((line, i) => {
-          if (line.type === 'spacer' || line.text === '') {
-            return <div key={i} style={{ height: '10px' }} />;
+          // Use strict type check so typing animation lines don't get treated as spacers
+          if (line.type === 'spacer') {
+            return <div key={i} style={{ height: '20px' }} />;
           }
 
           const isLast = !history[i+1] || history[i+1].type === 'spacer' || history[i+1].type === 'command';
@@ -326,7 +455,21 @@ export default function Terminal() {
                 whiteSpace: 'pre-wrap',
               }}
             >
-              {line.text}
+              {line.link ? (
+                <>
+                  {line.text.match(/^\s*/)[0]}
+                  <a 
+                    href={line.link} 
+                    target="_blank" 
+                    rel="noopener noreferrer" 
+                    style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: '4px' }}
+                  >
+                    {line.text.replace(/^\s*/, '')}
+                  </a>
+                </>
+              ) : (
+                line.text
+              )}
               {/* Blinking cursor on the last line while streaming */}
               {streaming && i === history.length - 1 && (
                 <span style={{ animation: 'term-blink 0.7s steps(1) infinite', color: '#00ff41' }}>█</span>

@@ -8,7 +8,7 @@ const DEFAULTS = {
   title:     'Full Stack & Java Developer',
   location:  'Ratnapura, Sri Lanka',
   idNo:      '123456',
-  email:     'tharindapamindu@gmail.com',
+  email:     'contact@tharinda-wickramasinghe.me',
   phone:     '+94 70 116 9524',
   validThru: '10-04-2026',
   status:    'ACTIVE',
@@ -17,6 +17,8 @@ const DEFAULTS = {
   projects:   [],
   experience: [],
   certifications: [],
+  education:  [],
+  about:      {},
 };
 
 export function useProfile() {
@@ -38,21 +40,23 @@ export function useProfile() {
           }
         };
 
-        const loadProfile = async () => {
+        const loadProfileDoc = async (docName) => {
           try {
-            const snap = await getDoc(doc(db, 'profile', 'main'));
+            const snap = await getDoc(doc(db, 'profile', docName));
             return snap.exists() ? snap.data() : {};
           } catch (e) {
-            console.error('Failed to load profile/main:', e.message);
+            console.error(`Failed to load profile/${docName}:`, e.message);
             return {};
           }
         };
 
-        const profileRaw  = await loadProfile();
+        const profileRaw  = await loadProfileDoc('main');
+        const aboutRaw    = await loadProfileDoc('about');
         const skillRaw    = await loadCollection('skill');
-        const projects    = await loadCollection('projects');
+        const projects    = await loadCollection('project');
         const experience  = await loadCollection('experience');
         const certs       = await loadCollection('certification');
+        const education   = await loadCollection('education');
 
         // Format skills to A->Z sorted
         const skills = skillRaw
@@ -62,10 +66,12 @@ export function useProfile() {
         setData({
           ...DEFAULTS,
           ...profileRaw,
+          about:          aboutRaw,
           skills:         skills.length     ? skills         : DEFAULTS.skills,
           projects:       projects.length   ? projects       : DEFAULTS.projects,
           experience:     experience.length ? experience     : DEFAULTS.experience,
           certifications: certs.length      ? certs          : DEFAULTS.certifications,
+          education:      education.length  ? education      : DEFAULTS.education,
         });
       } catch (err) {
         console.error('Critical Firestore fetch error:', err);
