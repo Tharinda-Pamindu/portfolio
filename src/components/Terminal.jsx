@@ -438,7 +438,7 @@ export default function Terminal() {
         {history.map((line, i) => {
           // Use strict type check so typing animation lines don't get treated as spacers
           if (line.type === 'spacer') {
-            return <div key={i} style={{ height: '20px' }} />;
+            return <div key={i} style={{ minHeight: '24px', flexShrink: 0 }} />;
           }
 
           const isLast = !history[i+1] || history[i+1].type === 'spacer' || history[i+1].type === 'command';
