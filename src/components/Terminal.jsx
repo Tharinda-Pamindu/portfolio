@@ -59,7 +59,7 @@ function getResponse(cmd) {
           { text: `  Name    : ${_profile?.name     ?? 'Tharinda Wickramasinghe'}`, type: 'output' },
           { text: `  Role    : ${_profile?.title    ?? 'Full Stack & Java Developer'}`, type: 'output' },
           { text: `  Location: ${_profile?.location ?? 'Ratnapura, Sri Lanka'}`, type: 'output' },
-          { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive 3D web experiences'}`, type: 'output' },
+          { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive web experiences & applications'}`, type: 'output' },
         ];
       }
 
@@ -124,7 +124,7 @@ function getResponse(cmd) {
                  const href = isLink ? (val.startsWith('www.') ? `http://${val}` : val) : undefined;
                  
                  lines.push({ 
-                     text: isLink ? `       [ ${formattedKey} ]` : `       ${formattedKey.padEnd(12)}: ${val}`, 
+                     text: isLink ? `       ${formattedKey}` : `       ${formattedKey.padEnd(12)}: ${val}`, 
                      type: isLink ? 'command' : 'dim',
                      link: href
                  });
@@ -242,13 +242,24 @@ function getResponse(cmd) {
       });
     }
 
-    case 'contact':
+    case 'contact': {
+      const email = _profile?.['Email (work)'] || _profile?.email || 'contact@tharinda-wickramasinghe.me';
+      const mobile = _profile?.Mobile || _profile?.phone || '+94 70 116 9524';
+      const web = _profile?.Website || _profile?.website || 'tharinda-wickramasinghe.me';
+      
+      const github = _profile?.Github || 'https://github.com/Tharinda-Pamindu';
+      const linkedin = _profile?.LinkedIn || 'https://www.linkedin.com/in/tharinda-pamindu';
+      const xUrl = _profile?.X || 'https://x.com/TharindaPamindu';
+
       return [
-        { text: `  Email   : ${_profile?.email   ?? 'contact@tharinda-wickramasinghe.me'}`, type: 'output' },
-        { text: `  Phone   : ${_profile?.phone   ?? '+94 70 116 9524'}`, type: 'output' },
-        { text: `  GitHub  : github.com/Tharinda-Pamindu`, type: 'output' },
-        { text: `  Web     : ${_profile?.website ?? 'tharinda-wickramasinghe.me'}`, type: 'output' },
+        { text: `  ${"Email".padEnd(8)}: ${email}`, type: 'output' },
+        { text: `  ${"Mobile".padEnd(8)}: ${mobile}`, type: 'output' },
+        { text: `  ${"Website".padEnd(8)}: ${web}`, type: 'output' },
+        { text: `  GitHub`, type: 'command', link: github },
+        { text: `  LinkedIn`, type: 'command', link: linkedin },
+        { text: `  X (Twitter)`, type: 'command', link: xUrl },
       ];
+    }
 
     case 'sudo':
       return [{ text: "  sudo: command not found. Nice try.", type: 'error' }];
@@ -270,15 +281,24 @@ export default function Terminal() {
   const [streaming, setStreaming]   = useState(false);
   const [cmdHistory, setCmdHistory] = useState([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
+  const [caretPos, setCaretPos]     = useState(0);
   const { data: profile }           = useProfile();
 
   // Keep module-level cache in sync so getResponse() can access it
   useEffect(() => { _profile = profile; }, [profile]);
 
-  const bottomRef  = useRef(null);
-  const inputRef   = useRef(null);
-  const queueRef   = useRef([]);         // pending lines to animate
-  const activeRef  = useRef(false);      // is the typewriter currently running?
+  const bottomRef   = useRef(null);
+  const inputRef    = useRef(null);
+  const fakeTextRef = useRef(null);
+  const queueRef    = useRef([]);         // pending lines to animate
+  const activeRef   = useRef(false);      // is the typewriter currently running?
+
+  const handleCaret = (e) => setCaretPos(e.target.selectionStart || 0);
+  const syncScroll = (e) => {
+    if (fakeTextRef.current) {
+      fakeTextRef.current.style.transform = `translateX(-${e.target.scrollLeft}px)`;
+    }
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -372,13 +392,22 @@ export default function Terminal() {
       const idx = Math.min(historyIdx + 1, cmdHistory.length - 1);
       setHistoryIdx(idx);
       setInput(cmdHistory[idx] ?? '');
+      setTimeout(() => handleCaret({ target: inputRef.current }), 0);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       const idx = Math.max(historyIdx - 1, -1);
       setHistoryIdx(idx);
       setInput(idx === -1 ? '' : cmdHistory[idx]);
+      setTimeout(() => handleCaret({ target: inputRef.current }), 0);
     }
   };
+
+  /* ── Force focus back to input when typing animation finishes ── */
+  useEffect(() => {
+    if (!streaming) {
+      inputRef.current?.focus();
+    }
+  }, [streaming]);
 
   return (
     <div
@@ -498,25 +527,57 @@ export default function Terminal() {
         <span style={{ color: '#00cfff', marginRight: '8px', whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
           PS C:\Users\Tharinda\portfolio&gt;
         </span>
-        <input
-          ref={inputRef}
-          type="text"
-          value={input}
-          onChange={e => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={streaming}
-          autoFocus
-          style={{
-            flex: 1,
-            background: 'transparent',
-            border: 'none',
-            color: '#ffffff',
-            outline: 'none',
-            fontFamily: '"Space Mono", monospace',
-            fontSize: '0.82rem',
-            caretColor: '#00ff41',
-          }}
-        />
+        <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
+          <div
+            ref={fakeTextRef}
+            style={{
+              position: 'absolute',
+              left: 0,
+              pointerEvents: 'none',
+              color: streaming ? 'transparent' : '#ffffff',
+              fontFamily: '"Space Mono", monospace',
+              fontSize: '0.82rem',
+              whiteSpace: 'pre',
+              display: 'flex',
+              alignItems: 'center',
+            }}
+          >
+            {input.slice(0, caretPos)}
+            <span style={{ 
+              display: 'inline-block',
+              background: streaming ? 'transparent' : '#00ff41',
+              color: streaming ? 'transparent' : '#0d0e1a',
+              minWidth: '8px',
+              animation: streaming ? 'none' : 'term-blink 1s steps(1) infinite'
+            }}>
+              {input[caretPos] || ' '}
+            </span>
+            {input.slice(caretPos + 1)}
+          </div>
+          <input
+            ref={inputRef}
+            type="text"
+            value={input}
+            onChange={e => { setInput(e.target.value); handleCaret(e); }}
+            onKeyDown={handleKeyDown}
+            onKeyUp={handleCaret}
+            onClick={handleCaret}
+            onFocus={handleCaret}
+            onScroll={syncScroll}
+            disabled={streaming}
+            autoFocus
+            style={{
+              flex: 1,
+              background: 'transparent',
+              border: 'none',
+              color: 'transparent',
+              caretColor: 'transparent',
+              outline: 'none',
+              fontFamily: '"Space Mono", monospace',
+              fontSize: '0.82rem',
+            }}
+          />
+        </div>
       </form>
     </div>
   );
