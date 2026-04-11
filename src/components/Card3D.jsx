@@ -133,7 +133,7 @@ function Badge() {
           {/* ===== BACK OF CARD ===== */}
           <group position={[0, 0, -0.11]} rotation={[0, Math.PI, 0]}>
             {/* "Scan to Connect" label */}
-            <Text
+            {/* <Text
               position={[0, 1.6, 0]}
               fontSize={0.13}
               color="#94a3b8"
@@ -142,13 +142,24 @@ function Badge() {
               anchorY="middle"
             >
               SCAN TO CONNECT
-            </Text>
+            </Text> */}
 
             {/* QR code image */}
             <mesh position={[0, 0.2, 0]}>
               <planeGeometry args={[2.2, 2.2]} />
               <meshBasicMaterial map={qrTexture} />
             </mesh>
+
+            <Text
+              position={[0, -1.3, 0]}
+              fontSize={0.13}
+              color="#94a3b8"
+              letterSpacing={0.08}
+              anchorX="center"
+              anchorY="middle"
+            >
+              SCAN TO CONNECT
+            </Text>
             
           </group>
 
