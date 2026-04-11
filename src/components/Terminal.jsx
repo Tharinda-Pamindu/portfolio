@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { useProfile } from '../hooks/useProfile';
 
 /* ─────────────────────────────────────────────
    Colour map shared across the component
@@ -25,6 +26,10 @@ const BOOT = [
   { text: "Type 'help' to see available commands.", type: "output" },
 ];
 
+// Module-level cache — updated by the Terminal component via useEffect
+// so getResponse() (defined outside the component) can access Firestore data
+let _profile = null;
+
 /* ─────────────────────────────────────────────
    Build response lines for each command
 ───────────────────────────────────────────── */
@@ -39,46 +44,86 @@ function getResponse(cmd) {
         { text: "projects          - View my recent work", type: 'output' },
         { text: "skills            - List my technical skills", type: 'output' },
         { text: "experience        - Show my work history", type: 'output' },
+        { text: "certifications    - View my certifications", type: 'output' },
         { text: "contact           - Get my contact information", type: 'output' },
         { text: "clear             - Clear terminal", type: 'output' },
       ];
+
     case 'about':
       return [
-        { text: "  Name    : Tharinda Wickramasinghe", type: 'output' },
-        { text: "  Role    : Full Stack & Java Developer", type: 'output' },
-        { text: "  Location: Ratnapura, Sri Lanka", type: 'output' },
-        { text: "  Passion : Creating immersive 3D web experiences", type: 'output' },
+        { text: `  Name    : ${_profile?.name     ?? 'Tharinda Wickramasinghe'}`, type: 'output' },
+        { text: `  Role    : ${_profile?.title    ?? 'Full Stack & Java Developer'}`, type: 'output' },
+        { text: `  Location: ${_profile?.location ?? 'Ratnapura, Sri Lanka'}`, type: 'output' },
+        { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive 3D web experiences'}`, type: 'output' },
       ];
-    case 'projects':
-      return [
-        { text: "  [1] 3D Interactive Portfolio", type: 'output' },
-        { text: "      Stack : React, Vite, Three.js", type: 'dim' },
-        { text: "  [2] E-Commerce Dashboard", type: 'output' },
-        { text: "      Stack : Next.js, Node.js, PostgreSQL", type: 'dim' },
-      ];
-    case 'skills':
-      return [
-        { text: "  Frontend  : React, Next.js, HTML/CSS, Three.js, Framer Motion", type: 'output' },
-        { text: "  Backend   : Node.js, Express, Java, Spring Boot", type: 'output' },
-        { text: "  Databases : MySQL, PostgreSQL, Firebase", type: 'output' },
-        { text: "  Tools     : Git, Docker, Figma, VS Code", type: 'output' },
-      ];
-    case 'experience':
-      return [
-        { text: "  [2023–Present]  Software Developer @ Tech Corp", type: 'output' },
-        { text: "                  Built responsive real-time dashboards", type: 'dim' },
-        { text: "  [2021–2023]     Junior Front-End Dev @ Web Studio", type: 'output' },
-        { text: "                  Developed interactive UIs & optimized performance", type: 'dim' },
-      ];
+
+    case 'projects': {
+      const projects = _profile?.projects ?? [];
+      if (!projects.length) return [{ text: "  No projects found. Add them in Firestore!", type: 'dim' }];
+      return projects.flatMap((p, i) => [
+        { text: `  [${i + 1}] ${p.name}`, type: 'output' },
+        p.description ? { text: `       ${p.description}`, type: 'dim' } : null,
+        { text: `       Stack : ${p.stack}`, type: 'dim' },
+      ]).filter(Boolean);
+    }
+
+    case 'skills': {
+      const skills = _profile?.skills ?? [];
+      if (!skills.length) return [{ text: "  No skills found. Add them in Firestore!", type: 'dim' }];
+      // Each skill doc: { category: "Frontend", items: "React, Next.js..." }
+      return skills.map(s => ({
+        text: `  ${(s.category ?? s.id ?? 'Skill').padEnd(12)}: ${s.items ?? '—'}`,
+        type: 'output',
+      }));
+    }
+
+    case 'experience': {
+      const exp = _profile?.experience ?? [];
+      if (!exp.length) return [{ text: "  No experience found. Add them in Firestore!", type: 'dim' }];
+      return exp.flatMap(e => [
+        { text: `  [${e.period}]  ${e.role} @ ${e.company}`, type: 'output' },
+        e.description ? { text: `                  ${e.description}`, type: 'dim' } : null,
+      ]).filter(Boolean);
+    }
+
+    case 'certifications': {
+      const certs = _profile?.certifications ?? [];
+      if (!certs.length) return [{ text: "  No certifications found. Add them in Firestore!", type: 'dim' }];
+      return certs.flatMap((c, i) => {
+        // Fallback to title, or the document ID if they entered the name as the ID
+        const title = c.name || c.title || c.id || 'Unknown Certification';
+        const lines = [{ text: `  [${i + 1}] ${title}`, type: 'output' }];
+        
+        if (c.issuer || c.organization) {
+          lines.push({ text: `       Issued by : ${c.issuer || c.organization}`, type: 'dim' });
+        }
+        if (c.year || c.date) {
+          lines.push({ text: `       Date      : ${c.year || c.date}`, type: 'dim' });
+        }
+
+        // Catch any other custom fields they might have added
+        for (const [key, val] of Object.entries(c)) {
+          if (!['id', 'name', 'title', 'issuer', 'organization', 'year', 'date', 'order'].includes(key)) {
+             // Capitalize first letter of the key
+             const formattedKey = key.charAt(0).toUpperCase() + key.slice(1);
+             lines.push({ text: `       ${formattedKey.padEnd(9)} : ${val}`, type: 'dim' });
+          }
+        }
+        return lines;
+      });
+    }
+
     case 'contact':
       return [
-        { text: "  Email   : tharindapamindu@gmail.com", type: 'output' },
-        { text: "  Phone   : +94 70 116 9524", type: 'output' },
-        { text: "  GitHub  : github.com/Tharinda-Pamindu", type: 'output' },
-        { text: "  Web     : tharinda-wickramasinghe.me", type: 'output' },
+        { text: `  Email   : ${_profile?.email   ?? 'tharindapamindu@gmail.com'}`, type: 'output' },
+        { text: `  Phone   : ${_profile?.phone   ?? '+94 70 116 9524'}`, type: 'output' },
+        { text: `  GitHub  : github.com/Tharinda-Pamindu`, type: 'output' },
+        { text: `  Web     : ${_profile?.website ?? 'tharinda-wickramasinghe.me'}`, type: 'output' },
       ];
+
     case 'sudo':
       return [{ text: "  sudo: command not found. Nice try.", type: 'error' }];
+
     default:
       return [
         { text: `  '${cmd}' is not recognized as a command.`, type: 'error' },
@@ -93,9 +138,13 @@ function getResponse(cmd) {
 export default function Terminal() {
   const [history, setHistory]       = useState(BOOT);
   const [input, setInput]           = useState('');
-  const [streaming, setStreaming]   = useState(false);  // disables input during typing
+  const [streaming, setStreaming]   = useState(false);
   const [cmdHistory, setCmdHistory] = useState([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
+  const { data: profile }           = useProfile();
+
+  // Keep module-level cache in sync so getResponse() can access it
+  useEffect(() => { _profile = profile; }, [profile]);
 
   const bottomRef  = useRef(null);
   const inputRef   = useRef(null);
