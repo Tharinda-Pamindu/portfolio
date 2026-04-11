@@ -105,7 +105,7 @@ function Badge() {
             EMAIL
           </Text>
           <Text position={[-1.25, -1.4, 0.11]} fontSize={0.08} color="#ffffff" anchorX="left" anchorY="middle">
-            {profile?.email ?? 'tharindapamindu@gmail.com'}
+            {'tharindapamindu@gmail.com'}
           </Text>
 
           <Text position={[-1.25, -1.65, 0.11]} fontSize={0.06} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05}>
