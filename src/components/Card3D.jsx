@@ -102,29 +102,33 @@ function useGradientTexture() {
 function useFabricTexture() {
   return useMemo(() => {
     const c = document.createElement('canvas');
-    c.width = 64; c.height = 64;
+    c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
     
-    // Fill background
-    ctx.fillStyle = '#333';
-    ctx.fillRect(0, 0, 64, 64);
+    // Baseline mid-grey
+    ctx.fillStyle = '#888';
+    ctx.fillRect(0, 0, 128, 128);
     
-    // Create a woven bump pattern
-    ctx.fillStyle = '#111';
-    for(let y=0; y<64; y+=4) {
-      for(let x=0; x<64; x+=4) {
-        if((x/4 + y/4) % 2 === 0) {
-          ctx.fillRect(x, y, 4, 3);
-        } else {
-          ctx.fillRect(x, y, 3, 4);
-        }
-      }
+    // Create strong horizontal woven ribs (typical lanyard strap style)
+    for(let y = 0; y < 128; y += 4) {
+      // Highlight edge of the weave
+      ctx.fillStyle = `rgba(255,255,255, ${0.1 + Math.random()*0.1})`; 
+      ctx.fillRect(0, y, 128, 2);
+      // Shadow valley of the weave
+      ctx.fillStyle = `rgba(0,0,0, ${0.3 + Math.random()*0.2})`; 
+      ctx.fillRect(0, y+2, 128, 2);
     }
+
+    // Add subtle vertical binding threads
+    for(let x = 0; x < 128; x += 8) {
+       ctx.fillStyle = `rgba(0,0,0, 0.15)`;
+       ctx.fillRect(x, 0, 2, 128);
+    }
+    
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2, 30); // scale the repeating texture along the strap
-    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.repeat.set(1, 25); // Scale repetition tightly along the strap
     tex.needsUpdate = true;
     return tex;
   }, []);
@@ -137,27 +141,29 @@ function useLanyardTexture(profile) {
     c.height = 2048; // long strip for repeating along strap
     const ctx = c.getContext('2d');
     
-    // Base color of the strap
-    ctx.fillStyle = '#161616';
+    // Base color of the strap (Deep thematic navy/blue)
+    ctx.fillStyle = '#0b1a2e';
     ctx.fillRect(0, 0, 512, 2048);
     
     // Draw text
     ctx.fillStyle = '#ffffff'; // White text
-    ctx.font = 'bold 180px sans-serif';
+    ctx.font = 'bold 130px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     
     ctx.translate(256, 1024);
-    ctx.rotate(Math.PI / 2); // Rotate text to run along the length of the string
+    ctx.rotate(Math.PI / 2); // Rotate text to run vertically
     
     const name = 'Tharinda';
-    ctx.fillText(`${name}    •    ${name}    •    ${name}`, 0, 0);
+    // String length covers the entire 2048px span safely
+    ctx.fillText(`${name}   •   ${name}   •   ${name}   •   ${name}`, 0, 0);
     
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 3); // Repeat the text pattern multiple times down the string
+    tex.repeat.set(1, 4); // Repeat vertically 4 times down the strap
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true; // CRITICAL: Forces ThreeJS to upload the text to the GPU!
     return tex;
   }, [profile]);
 }
@@ -338,10 +344,10 @@ function Badge() {
         <primitive object={strapGeo.current} attach="geometry" />
         <meshPhysicalMaterial 
           map={lanyardTex}
-          roughness={0.9} 
+          roughness={0.8}        // Reduced roughness slightly to let text pop
           bumpMap={fabricTex}
-          bumpScale={0.03}
-          sheen={1}
+          bumpScale={0.01}       // Normalized bump map to prevent shadows destroying the text
+          sheen={0.4}
           sheenColor="#ffffff"
           sheenRoughness={0.8}
           side={THREE.DoubleSide} 
@@ -362,9 +368,9 @@ function Badge() {
 
         {/* ── D-ring clip — moves with the card (child of cardRef) ── */}
         <group position={[0, 2.50, 0]}>
-          {/* Metal clamp holding the ribbon end */}
-          <mesh position={[0, 0.20, 0.01]}>
-            <boxGeometry args={[0.58, 0.08, 0.06]} />
+          {/* Metal clamp securely holding the ribbon end looped through the D-ring */}
+          <mesh position={[0, 0.24, 0.01]}>
+            <boxGeometry args={[0.58, 0.14, 0.08]} />
             <meshStandardMaterial color="#444" metalness={0.9} roughness={0.2} />
           </mesh>
           {/* Oval D-ring facing camera */}
@@ -372,29 +378,23 @@ function Badge() {
             <torusGeometry args={[0.18, 0.045, 12, 32]} />
             <meshStandardMaterial color="#3a3a3a" metalness={0.92} roughness={0.18} />
           </mesh>
-          {/* Frosted Plastic Loop (replaces Leather Tab) */}
-          <RoundedBox args={[0.30, 0.28, 0.07]} radius={0.05} smoothness={4} position={[0, -0.355, 0]}>
-            <meshPhysicalMaterial 
-               color="#ffffff" 
-               roughness={0.25} 
+          {/* Vinyl / Leather Tab Loop securely overlapping D-ring */}
+          <RoundedBox args={[0.34, 0.3, 0.04]} radius={0.02} smoothness={4} position={[0, -0.25, 0]}>
+            <meshStandardMaterial 
+               color="#1a1a1a"    // Dark charcoal vinyl/leather look
+               roughness={0.85} 
                metalness={0.1}
-               transmission={0.8} // Translucent plastic look
-               thickness={0.05}
-               opacity={0.85}
-               transparent={true}
-               clearcoat={1.0}
-               clearcoatRoughness={0.1}
             />
           </RoundedBox>
           {/* Metal Snap Button Rivet */}
-          <group position={[0, -0.355, 0.04]} rotation={[Math.PI / 2, 0, 0]}>
+          <group position={[0, -0.25, 0.02]} rotation={[Math.PI / 2, 0, 0]}>
             <mesh position={[0, 0, 0]}>
-              <cylinderGeometry args={[0.04, 0.04, 0.01, 32]} />
-              <meshStandardMaterial color="#e5e7eb" metalness={0.9} roughness={0.1} />
+              <cylinderGeometry args={[0.055, 0.055, 0.015, 32]} />
+              <meshStandardMaterial color="#d1d5db" metalness={0.95} roughness={0.15} />
             </mesh>
-            <mesh position={[0, -0.006, 0]}> {/* Inner indent for standard snap button */}
-              <cylinderGeometry args={[0.025, 0.025, 0.01, 32]} />
-              <meshStandardMaterial color="#9ca3af" metalness={0.9} roughness={0.3} />
+            <mesh position={[0, -0.005, 0]}> /* Inner indent for standard snap button */
+              <cylinderGeometry args={[0.035, 0.035, 0.015, 32]} />
+              <meshStandardMaterial color="#9ca3af" metalness={0.95} roughness={0.3} />
             </mesh>
           </group>
         </group>
