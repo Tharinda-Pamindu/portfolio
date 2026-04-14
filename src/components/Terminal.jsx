@@ -47,6 +47,7 @@ function getResponse(cmd) {
         { text: "experience        - Show my work history", type: 'output' },
         { text: "certifications    - View my certifications", type: 'output' },
         { text: "contact           - Get my contact information", type: 'output' },
+        { text: "sudo              - Restricted area", type: 'output' },
         { text: "clear             - Clear terminal", type: 'output' },
       ];
 
@@ -261,8 +262,21 @@ function getResponse(cmd) {
       ];
     }
 
-    case 'sudo':
-      return [{ text: "  sudo: command not found. Nice try.", type: 'error' }];
+    case 'sudo': {
+      const sudoMsg = _profile?.sudo?.message;
+      if (sudoMsg) {
+        return [
+          { text: "Authenticating superuser...", type: 'system' },
+          { text: "Access granted.", type: 'output' },
+          { text: "", type: 'system' },
+          { text: `  ${sudoMsg}`, type: 'output' }
+        ];
+      }
+      return [
+        { text: "Authenticating superuser...", type: 'system' },
+        { text: "Access granted. (No additional content found).", type: 'output' }
+      ];
+    }
 
     default:
       return [

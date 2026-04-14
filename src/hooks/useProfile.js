@@ -19,6 +19,7 @@ const DEFAULTS = {
   certifications: [],
   education:  [],
   about:      {},
+  sudo:       null,
 };
 
 export function useProfile() {
@@ -50,6 +51,16 @@ export function useProfile() {
           }
         };
 
+        const loadOtherDoc = async (collName, docName) => {
+          try {
+            const snap = await getDoc(doc(db, collName, docName));
+            return snap.exists() ? snap.data() : null;
+          } catch (e) {
+            console.error(`Failed to load ${collName}/${docName}:`, e.message);
+            return null;
+          }
+        };
+
         const profileRaw  = await loadProfileDoc('main');
         const aboutRaw    = await loadProfileDoc('about');
         const skillRaw    = await loadCollection('skill');
@@ -57,6 +68,7 @@ export function useProfile() {
         const experience  = await loadCollection('experience');
         const certs       = await loadCollection('certification');
         const education   = await loadCollection('education');
+        const sudoRaw     = await loadOtherDoc('sudo', 'content');
 
         // Format skills to A->Z sorted
         const skills = skillRaw
@@ -72,6 +84,7 @@ export function useProfile() {
           experience:     experience.length ? experience     : DEFAULTS.experience,
           certifications: certs.length      ? certs          : DEFAULTS.certifications,
           education:      education.length  ? education      : DEFAULTS.education,
+          sudo:           sudoRaw           ? sudoRaw        : DEFAULTS.sudo,
         });
       } catch (err) {
         console.error('Critical Firestore fetch error:', err);
