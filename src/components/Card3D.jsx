@@ -246,6 +246,7 @@ function Badge() {
       const ndcY   = -((lastPt.current.y - rect.top)  / rect.height) * 2 + 1;
       const wx = ndcX * (state.viewport.width  / 2);
       const wy = ndcY * (state.viewport.height / 2);
+      
       const tip = nodes[nodes.length - 1];
       tip.x += (wx - tip.x) * 0.4;
       tip.y += (wy - tip.y) * 0.4;
@@ -270,6 +271,16 @@ function Badge() {
           a.x += dx * h; a.y += dy * h; a.z += dz * h;
           b.x -= dx * h; b.y -= dy * h; b.z -= dz * h;
         }
+      }
+    }
+
+    // Crucial: after constraints resolve, if dragging, sync ALL previous positions
+    // This prevents the middle of the string from building up explosive artificial velocity
+    if (dragging.current) {
+      for (let i = 1; i < nodes.length; i++) {
+        prev[i].x = nodes[i].x;
+        prev[i].y = nodes[i].y;
+        prev[i].z = nodes[i].z;
       }
     }
 
