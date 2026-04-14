@@ -32,7 +32,7 @@ function initNodes() {
 }
 
 // ─── Flat Ribbon Geometry (matches real lanyard strap shape) ─────────────────
-const RIBBON_W   = 0.35;   // narrower ribbon to fit the D-ring clip width
+const RIBBON_W   = 0.55;   // wider ribbon for better visibility
 const RIBBON_SEGS = SEG_COUNT * 4;
 
 function buildRibbonGeo() {
@@ -168,8 +168,6 @@ function Badge() {
   const gradient = useGradientTexture();
   const fabricTex = useFabricTexture();
   const lanyardTex = useLanyardTexture(profile);
-  const [qrTexture] = useTexture([`${import.meta.env.BASE_URL}contact_qr.png`]);
-  qrTexture.colorSpace = THREE.SRGBColorSpace;
 
   // Physics nodes
   const pos     = useRef(initNodes());
@@ -366,7 +364,7 @@ function Badge() {
         <group position={[0, 2.50, 0]}>
           {/* Metal clamp holding the ribbon end */}
           <mesh position={[0, 0.20, 0.01]}>
-            <boxGeometry args={[0.36, 0.08, 0.06]} />
+            <boxGeometry args={[0.58, 0.08, 0.06]} />
             <meshStandardMaterial color="#444" metalness={0.9} roughness={0.2} />
           </mesh>
           {/* Oval D-ring facing camera */}
@@ -403,6 +401,14 @@ function Badge() {
 
         {/* FRONT */}
         
+        {/* Top Left Logo (tw image) */}
+        <Image 
+          url={`${import.meta.env.BASE_URL}tw.png`} 
+          position={[-1, 1.75, 0.06]} 
+          scale={[0.3, 0.2]} 
+          transparent={true}
+        />
+
         {/* Profile Photo - PNG with transparent background */}
         <Image 
           url={`${import.meta.env.BASE_URL}2.png`} 
@@ -456,16 +462,7 @@ function Badge() {
           ACTIVE
         </Text>
 
-        {/* BACK */}
-        <group position={[0, 0, -0.11]} rotation={[0, Math.PI, 0]}>
-          <mesh position={[0, 0.1, 0.06]}>
-            <planeGeometry args={[2.2, 2.2]} />
-            <meshBasicMaterial map={qrTexture} />
-          </mesh>
-          <Text position={[0, -1.5, 0.06]} fontSize={0.13} color="#94a3b8" letterSpacing={0.08} anchorX="center" anchorY="middle">
-            SCAN TO CONNECT
-          </Text>
-        </group>
+
       </group>
     </group>
   );
