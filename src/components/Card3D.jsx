@@ -379,21 +379,31 @@ function Badge() {
             <torusGeometry args={[0.18, 0.045, 12, 32]} />
             <meshStandardMaterial color="#3a3a3a" metalness={0.92} roughness={0.18} />
           </mesh>
-          {/* Leather connector tab */}
-          <mesh position={[0, -0.355, 0]}>
-            <boxGeometry args={[0.30, 0.26, 0.07]} />
+          {/* Frosted Plastic Loop (replaces Leather Tab) */}
+          <RoundedBox args={[0.30, 0.28, 0.07]} radius={0.05} smoothness={4} position={[0, -0.355, 0]}>
             <meshPhysicalMaterial 
-               color="#111111" 
-               roughness={0.8} 
-               bumpMap={fabricTex} 
-               bumpScale={0.015} 
+               color="#ffffff" 
+               roughness={0.25} 
+               metalness={0.1}
+               transmission={0.8} // Translucent plastic look
+               thickness={0.05}
+               opacity={0.85}
+               transparent={true}
+               clearcoat={1.0}
+               clearcoatRoughness={0.1}
             />
-          </mesh>
-          {/* Rivet */}
-          <mesh position={[0, -0.355, 0.04]}>
-            <circleGeometry args={[0.032, 16]} />
-            <meshStandardMaterial color="#666" metalness={0.9} roughness={0.2} />
-          </mesh>
+          </RoundedBox>
+          {/* Metal Snap Button Rivet */}
+          <group position={[0, -0.355, 0.04]} rotation={[Math.PI / 2, 0, 0]}>
+            <mesh position={[0, 0, 0]}>
+              <cylinderGeometry args={[0.04, 0.04, 0.01, 32]} />
+              <meshStandardMaterial color="#e5e7eb" metalness={0.9} roughness={0.1} />
+            </mesh>
+            <mesh position={[0, -0.006, 0]}> {/* Inner indent for standard snap button */}
+              <cylinderGeometry args={[0.025, 0.025, 0.01, 32]} />
+              <meshStandardMaterial color="#9ca3af" metalness={0.9} roughness={0.3} />
+            </mesh>
+          </group>
         </group>
 
         {/* FRONT */}

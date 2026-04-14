@@ -35,9 +35,6 @@ function App() {
             <h1>{profile?.name ?? 'Tharinda Wickramasinghe'}</h1>
             <p>{profile?.title ?? 'Software Developer'}</p>
           </div>
-          <div className="featured">
-            Featured on <span>Portfolio</span> ↗
-          </div>
         </header>
 
         <main className="pane-left">
