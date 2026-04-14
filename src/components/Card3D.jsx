@@ -92,14 +92,9 @@ function useGradientTexture() {
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#050510';
     ctx.fillRect(0, 0, 512, 1024);
-    const g = ctx.createLinearGradient(0, 1024, 0, 400);
-    g.addColorStop(0, '#e80b7e');
-    g.addColorStop(0.5, '#ab2b14');
-    g.addColorStop(1, '#050510');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 512, 1024);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
     return tex;
   }, []);
 }
@@ -412,16 +407,16 @@ function Badge() {
         <Image 
           url={`${import.meta.env.BASE_URL}2.png`} 
           position={[0, 0.65, 0.06]} 
-          scale={[1.7, 1.7]} 
+          scale={[2, 2]} 
           transparent={true}
           radius={0.05} // slight rounded corners if supported
         />
 
         {/* Centered User Info */}
-        <Text position={[0, -0.45, 0.06]} fontSize={0.15} color="#fff" fontWeight={700} anchorX="center" anchorY="middle" letterSpacing={0.01}>
+        <Text position={[0, -0.55, 0.06]} fontSize={0.15} color="#fff" fontWeight={700} anchorX="center" anchorY="middle" letterSpacing={0.01}>
           {profile?.name ?? 'Tharinda Wickramasinghe'}
         </Text>
-        <Text position={[0, -0.70, 0.06]} fontSize={0.1} color="#e2e8f0" anchorX="center" anchorY="middle" letterSpacing={0.02}>
+        <Text position={[0, -0.75, 0.06]} fontSize={0.1} color="#e2e8f0" anchorX="center" anchorY="middle" letterSpacing={0.02}>
           {profile?.title ?? 'Full Stack & Java Developer'}
         </Text>
         <Text position={[0, -0.90, 0.06]} fontSize={0.08} color="#94a3b8" anchorX="center" anchorY="middle" letterSpacing={0.01}>
