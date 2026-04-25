@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   signInWithEmailAndPassword,
-  sendSignInLinkToEmail,
-  isSignInWithEmailLink,
-  signInWithEmailLink,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
@@ -339,7 +336,6 @@ function MultiSection({ section, firestore, showToast }) {
 // ══════════════════════════════════════════════
 export default function AdminPage() {
   const [user, setUser] = useState(undefined);        // undefined=loading, null=no user
-  const [twoFADone, setTwoFADone] = useState(() => sessionStorage.getItem('admin_2fa') === 'true');
   const [activeSection, setActiveSection] = useState('profile');
   const [toast, setToast] = useState(null);
 
@@ -349,31 +345,11 @@ export default function AdminPage() {
     return unsub;
   }, []);
 
-  // Check for email link on page load (Step 2 completion)
-  useEffect(() => {
-    if (isSignInWithEmailLink(auth, window.location.href)) {
-      const email = localStorage.getItem('admin_email_for_link');
-      if (email) {
-        signInWithEmailLink(auth, email, window.location.href)
-          .then(() => {
-            sessionStorage.setItem('admin_2fa', 'true');
-            setTwoFADone(true);
-            localStorage.removeItem('admin_email_for_link');
-            // Clean URL
-            window.history.replaceState(null, '', '/tharinda/admin');
-          })
-          .catch(err => console.error('Email link sign-in error:', err));
-      }
-    }
-  }, []);
-
   const showToast = useCallback((msg, type) => setToast({ msg, type }), []);
   const firestore = useFirestore();
 
   const handleLogout = async () => {
     await signOut(auth);
-    sessionStorage.removeItem('admin_2fa');
-    setTwoFADone(false);
   };
 
   // Loading
@@ -384,11 +360,6 @@ export default function AdminPage() {
   // State 1: Login form
   if (!user) {
     return <div className="admin-page"><LoginForm showToast={showToast} />{toast && <Toast {...toast} onDone={() => setToast(null)} />}</div>;
-  }
-
-  // State 2: Email not verified (2FA pending)
-  if (!twoFADone) {
-    return <div className="admin-page"><VerifyScreen user={user} onLogout={handleLogout} showToast={showToast} />{toast && <Toast {...toast} onDone={() => setToast(null)} />}</div>;
   }
 
   // State 3: Dashboard
@@ -455,16 +426,7 @@ function LoginForm({ showToast }) {
         setLoading(false);
         return;
       }
-      // Step 1 passed → send verification link for Step 2
-      localStorage.setItem('admin_email_for_link', email.trim());
-      
-      const linkSettings = {
-        url: window.location.origin + '/tharinda/admin',
-        handleCodeInApp: true,
-      };
-      
-      await sendSignInLinkToEmail(auth, email.trim(), linkSettings);
-      showToast('Verification link sent!', 'success');
+      showToast('Login successful!', 'success');
     } catch (err) {
       const messages = {
         'auth/user-not-found': 'No account found with this email.',
@@ -482,7 +444,7 @@ function LoginForm({ showToast }) {
     <div className="admin-login">
       <div className="admin-login__card">
         <h1 className="admin-login__title">⌘ Admin Access</h1>
-        <p className="admin-login__subtitle">Step 1 of 2 — Enter your credentials</p>
+        <p className="admin-login__subtitle">Enter your credentials</p>
         <form className="admin-login__form" onSubmit={handleSubmit}>
           <div className="admin-input-group">
             <label>Email</label>
@@ -502,55 +464,3 @@ function LoginForm({ showToast }) {
   );
 }
 
-// ── Email Verification Screen (Step 2) ──
-function VerifyScreen({ user, onLogout, showToast }) {
-  const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown(c => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
-
-  const resend = async () => {
-    setResending(true);
-    try {
-      localStorage.setItem('admin_email_for_link', user.email);
-      
-      const linkSettings = {
-        url: window.location.origin + '/tharinda/admin',
-        handleCodeInApp: true,
-      };
-      
-      await sendSignInLinkToEmail(auth, user.email, linkSettings);
-      showToast('Verification link re-sent!', 'success');
-      setCooldown(60);
-    } catch (err) {
-      showToast('Failed to resend: ' + err.message, 'error');
-    } finally {
-      setResending(false);
-    }
-  };
-
-  return (
-    <div className="admin-verify">
-      <div className="admin-verify__card">
-        <div className="admin-verify__icon">📧</div>
-        <h2 className="admin-verify__title"><span className="admin-verify__pulse" />Step 2 — Verify Your Email</h2>
-        <p className="admin-verify__text">
-          A verification link has been sent to<br />
-          <span className="admin-verify__email">{user.email}</span><br /><br />
-          Open your email and click the link to complete login.<br />
-          The link will redirect you back here automatically.
-        </p>
-        <div className="admin-verify__actions">
-          <button className="admin-btn" onClick={resend} disabled={resending || cooldown > 0}>
-            {cooldown > 0 ? `Resend in ${cooldown}s` : resending ? 'Sending...' : '↻ Resend Link'}
-          </button>
-          <button className="admin-btn admin-btn--danger" onClick={onLogout}>Cancel</button>
-        </div>
-      </div>
-    </div>
-  );
-}
