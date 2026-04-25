@@ -1,7 +1,8 @@
-import { StrictMode } from 'react'
+import { StrictMode, useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import AdminPage from './components/AdminPage.jsx'
 
 // THREE.Clock was deprecated in three r168+ in favour of THREE.Timer.
 // @react-three/fiber v9 still uses it internally — known upstream issue tracked at:
@@ -13,8 +14,26 @@ console.warn = (...args) => {
   _warn(...args)
 }
 
+// ── Lightweight path-based router ──
+function Router() {
+  const [path, setPath] = useState(window.location.pathname)
+
+  useEffect(() => {
+    const onPop = () => setPath(window.location.pathname)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  // Admin route
+  if (path === '/tharinda/admin') return <AdminPage />
+
+  // Default: portfolio
+  return <App />
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <Router />
   </StrictMode>,
 )
+

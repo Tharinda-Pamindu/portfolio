@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Redirecting…</title>
+  <script>
+    // GitHub Pages SPA fallback:
+    // When GH Pages can't find a route like /tharinda/admin it serves 404.html.
+    // We save the intended path + search + hash, then redirect to the root.
+    // index.html picks up the stored path and does history.replaceState().
+    sessionStorage.setItem('spa-redirect', location.pathname + location.search + location.hash);
+    location.replace('/');
+  </script>
+</head>
+<body></body>
+</html>
