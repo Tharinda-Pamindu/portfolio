@@ -13,10 +13,6 @@ import './AdminPage.css';
 
 // ── Config ──
 const ADMIN_EMAIL = 'tharindapamindu@gmail.com';
-const EMAIL_LINK_SETTINGS = {
-  url: window.location.origin + '/tharinda/admin',
-  handleCodeInApp: true,
-};
 
 const SECTIONS = [
   { key: 'profile',        label: '⚙ Profile',        type: 'single', collection: 'profile', docId: 'main' },
@@ -456,7 +452,13 @@ function LoginForm({ showToast }) {
       }
       // Step 1 passed → send verification link for Step 2
       localStorage.setItem('admin_email_for_link', email.trim());
-      await sendSignInLinkToEmail(auth, email.trim(), EMAIL_LINK_SETTINGS);
+      
+      const linkSettings = {
+        url: window.location.origin + '/tharinda/admin',
+        handleCodeInApp: true,
+      };
+      
+      await sendSignInLinkToEmail(auth, email.trim(), linkSettings);
       showToast('Verification link sent!', 'success');
     } catch (err) {
       const messages = {
@@ -510,7 +512,13 @@ function VerifyScreen({ user, onLogout, showToast }) {
     setResending(true);
     try {
       localStorage.setItem('admin_email_for_link', user.email);
-      await sendSignInLinkToEmail(auth, user.email, EMAIL_LINK_SETTINGS);
+      
+      const linkSettings = {
+        url: window.location.origin + '/tharinda/admin',
+        handleCodeInApp: true,
+      };
+      
+      await sendSignInLinkToEmail(auth, user.email, linkSettings);
       showToast('Verification link re-sent!', 'success');
       setCooldown(60);
     } catch (err) {
