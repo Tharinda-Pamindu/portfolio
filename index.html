@@ -8,6 +8,17 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- SPA redirect restore: GitHub Pages 404.html stores the intended path,
+         we restore it here before React mounts so the router sees the correct URL -->
+    <script>
+      (function() {
+        var redirect = sessionStorage.getItem('spa-redirect');
+        if (redirect) {
+          sessionStorage.removeItem('spa-redirect');
+          history.replaceState(null, '', redirect);
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
