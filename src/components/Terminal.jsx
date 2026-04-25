@@ -47,7 +47,7 @@ function getResponse(cmd) {
         { text: "experience        - Show my work history", type: 'output' },
         { text: "certifications    - View my certifications", type: 'output' },
         { text: "contact           - Get my contact information", type: 'output' },
-        { text: "sudo              - Restricted area", type: 'output' },
+        { text: "sudo              - Something special", type: 'output' },
         { text: "clear             - Clear terminal", type: 'output' },
       ];
 
