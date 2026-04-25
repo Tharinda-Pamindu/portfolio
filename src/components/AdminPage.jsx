@@ -443,6 +443,11 @@ function LoginForm({ showToast }) {
     setError('');
 
     try {
+      console.log('--- DEBUG LOGIN ---');
+      console.log('Email:', email.trim());
+      console.log('Password Length:', password.length);
+      console.log('-------------------');
+      
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       if (cred.user.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
         await signOut(auth);
