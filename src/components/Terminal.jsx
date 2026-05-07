@@ -104,7 +104,7 @@ function getResponse(cmd) {
         const lines = [{ text: `  [${i + 1}] ${title}`, type: 'output' }];
         
         if ((p.description || p.about) && String(p.description || p.about).trim()) {
-          lines.push({ text: `    ${p.description || p.about}`, type: 'system' });
+          lines.push({ text: `       ${p.description || p.about}`, type: 'system' });
         }
 
         if ((p.stack || p.technologies) && String(p.stack || p.technologies).trim()) {
@@ -125,7 +125,7 @@ function getResponse(cmd) {
                  const href = isLink ? (val.startsWith('www.') ? `http://${val}` : val) : undefined;
                  
                  lines.push({ 
-                     text: isLink ? `       ${formattedKey}` : `       ${formattedKey.padEnd(12)}: ${val}`, 
+                     text: isLink ? `       ${formattedKey} ↗` : `       ${formattedKey.padEnd(12)}: ${val}`, 
                      type: isLink ? 'command' : 'dim',
                      link: href
                  });
@@ -256,9 +256,9 @@ function getResponse(cmd) {
         { text: `  ${"Email".padEnd(8)}: ${email}`, type: 'output' },
         { text: `  ${"Mobile".padEnd(8)}: ${mobile}`, type: 'output' },
         { text: `  ${"Website".padEnd(8)}: ${web}`, type: 'output' },
-        { text: `  GitHub`, type: 'command', link: github },
-        { text: `  LinkedIn`, type: 'command', link: linkedin },
-        { text: `  X (Twitter)`, type: 'command', link: xUrl },
+        { text: `  GitHub ↗`, type: 'command', link: github },
+        { text: `  LinkedIn ↗`, type: 'command', link: linkedin },
+        { text: `  X ↗`, type: 'command', link: xUrl },
       ];
     }
 
@@ -266,14 +266,14 @@ function getResponse(cmd) {
       const sudoMsg = _profile?.sudo?.message;
       if (sudoMsg) {
         return [
-          { text: "Authenticating superuser...", type: 'system' },
+          { text: "Authenticating user...", type: 'system' },
           { text: "Access granted.", type: 'output' },
           { text: "", type: 'system' },
           { text: `  ${sudoMsg}`, type: 'output' }
         ];
       }
       return [
-        { text: "Authenticating superuser...", type: 'system' },
+        { text: "Authenticating user...", type: 'system' },
         { text: "Access granted. (No additional content found).", type: 'output' }
       ];
     }
@@ -287,12 +287,73 @@ function getResponse(cmd) {
 }
 
 /* ─────────────────────────────────────────────
+   Isolated streaming line — only THIS re-renders
+   per character, not the entire Terminal.
+───────────────────────────────────────────── */
+function StreamingLine({ line, onDone }) {
+  const [text, setText] = useState('');
+  const idxRef = useRef(0);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  useEffect(() => {
+    let cancelled = false;
+    idxRef.current = 0;
+    setText('');
+    const CHAR_DELAY = 18;
+
+    const tick = () => {
+      if (cancelled) return;
+      idxRef.current++;
+      setText(line.text.slice(0, idxRef.current));
+      if (idxRef.current < line.text.length) {
+        setTimeout(tick, CHAR_DELAY);
+      } else {
+        setTimeout(() => { if (!cancelled) onDoneRef.current(); }, 60);
+      }
+    };
+    const timerId = setTimeout(tick, CHAR_DELAY);
+
+    return () => { cancelled = true; clearTimeout(timerId); };
+  }, [line]); // only re-run when a NEW line is assigned
+
+  const leadingSpaces = (line.text.match(/^( +)/) || ['', ''])[1].length;
+
+  return (
+    <div style={{
+      color: COLOR[line.type] ?? COLOR.output,
+      fontSize: '0.82rem',
+      lineHeight: '1.65',
+      whiteSpace: 'pre-wrap',
+      paddingLeft: leadingSpaces > 0 ? `${leadingSpaces}ch` : undefined,
+      textIndent: leadingSpaces > 0 ? `-${leadingSpaces}ch` : undefined,
+    }}>
+      {line.link ? (
+        <>
+          <a
+            href={line.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${line.text.trim()} (opens in new tab)`}
+            style={{ color: 'inherit', textDecoration: 'none' }}
+          >
+            {text}
+          </a>
+        </>
+      ) : text}
+      <span style={{ animation: 'term-blink 0.7s steps(1) infinite', color: '#00ff41' }}>█</span>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
    Main Terminal Component
 ───────────────────────────────────────────── */
 export default function Terminal() {
   const [history, setHistory]       = useState(BOOT);
   const [input, setInput]           = useState('');
   const [streaming, setStreaming]   = useState(false);
+  const [streamingLine, setStreamingLine] = useState(null); // currently animating line
   const [cmdHistory, setCmdHistory] = useState([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [caretPos, setCaretPos]     = useState(0);
@@ -318,11 +379,12 @@ export default function Terminal() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [history]);
 
-  /* ── Typewriter engine ── */
+  /* ── Typewriter engine (optimized — no per-char history updates) ── */
   const processQueue = useCallback(() => {
     if (queueRef.current.length === 0) {
       activeRef.current = false;
       setStreaming(false);
+      setStreamingLine(null);
       return;
     }
 
@@ -335,29 +397,8 @@ export default function Terminal() {
       return;
     }
 
-    // Append an empty shell entry that will be filled char-by-char
-    setHistory(prev => [...prev, { ...line, text: '' }]);
-
-    let idx = 0;
-    const CHAR_DELAY = 18; // ms per character — feels like fast streaming
-
-    const tick = () => {
-      idx++;
-      setHistory(prev => {
-        const updated = [...prev];
-        updated[updated.length - 1] = { ...line, text: line.text.slice(0, idx) };
-        return updated;
-      });
-
-      if (idx < line.text.length) {
-        setTimeout(tick, CHAR_DELAY);
-      } else {
-        // Line done → next line after a short pause
-        setTimeout(processQueue, 60);
-      }
-    };
-
-    setTimeout(tick, CHAR_DELAY);
+    // Set the streaming line — StreamingLine component handles per-char animation
+    setStreamingLine(line);
   }, []);
 
   /* ── Enqueue lines and start engine if idle ── */
@@ -399,8 +440,33 @@ export default function Terminal() {
     stream(response);
   };
 
-  /* ── ↑ / ↓ for command history ── */
+  /* ── Keyboard Shortcuts (Arrows & Ctrl+C) ── */
   const handleKeyDown = (e) => {
+    // Handle Ctrl+C to cancel stream or clear input
+    if (e.key === 'c' && e.ctrlKey) {
+      // Allow default copy behavior if text is actually selected
+      if (window.getSelection().toString().length > 0) return;
+      
+      e.preventDefault();
+
+      if (streaming) {
+        // Cancel active streaming
+        queueRef.current = [];
+        activeRef.current = false;
+        setStreaming(false);
+        setStreamingLine(null);
+        setHistory(prev => [...prev, { text: '^C', type: 'error' }]);
+      } else {
+        // Clear current input prompt
+        setHistory(prev => [
+          ...prev, 
+          { text: `PS C:\\Users\\Tharinda\\portfolio> ${input}^C`, type: 'command' }
+        ]);
+        setInput('');
+      }
+      return;
+    }
+
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       const idx = Math.min(historyIdx + 1, cmdHistory.length - 1);
@@ -496,6 +562,8 @@ export default function Terminal() {
           const isLast = !history[i+1] || history[i+1].type === 'spacer' || history[i+1].type === 'command';
           const isLastOutputInBlock = (line.type === 'output' || line.type === 'dim' || line.type === 'error') && isLast;
 
+          const leadingSpaces = (line.text.match(/^( +)/) || ['', ''])[1].length;
+
           return (
             <div
               key={i}
@@ -505,31 +573,38 @@ export default function Terminal() {
                 lineHeight: '1.65',
                 marginBottom: isLastOutputInBlock ? '6px' : '0',
                 whiteSpace: 'pre-wrap',
+                paddingLeft: leadingSpaces > 0 ? `${leadingSpaces}ch` : undefined,
+                textIndent: leadingSpaces > 0 ? `-${leadingSpaces}ch` : undefined,
               }}
             >
               {line.link ? (
-                <>
-                  {line.text.match(/^\s*/)[0]}
-                  <a 
-                    href={line.link} 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    aria-label={`${line.text.trim()} (opens in new tab)`}
-                    style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: '4px' }}
-                  >
-                    {line.text.replace(/^\s*/, '')}
-                  </a>
-                </>
+                <a 
+                  href={line.link} 
+                  target="_blank" 
+                  rel="noopener noreferrer" 
+                  aria-label={`${line.text.trim()} (opens in new tab)`}
+                  style={{ color: 'inherit', textDecoration: 'none' }}
+                >
+                  {line.text}
+                </a>
               ) : (
                 line.text
-              )}
-              {/* Blinking cursor on the last line while streaming */}
-              {streaming && i === history.length - 1 && (
-                <span style={{ animation: 'term-blink 0.7s steps(1) infinite', color: '#00ff41' }}>█</span>
               )}
             </div>
           );
         })}
+        {/* Streaming line renders in isolation — only this component re-renders per character */}
+        {streamingLine && (
+          <StreamingLine
+            key={`stream-${history.length}`}
+            line={streamingLine}
+            onDone={() => {
+              setHistory(prev => [...prev, streamingLine]);
+              setStreamingLine(null);
+              processQueue();
+            }}
+          />
+        )}
         <div ref={bottomRef} />
       </div>
 
@@ -600,7 +675,7 @@ export default function Terminal() {
             onClick={handleCaret}
             onFocus={handleCaret}
             onScroll={syncScroll}
-            disabled={streaming}
+            readOnly={streaming}
             autoFocus
             aria-label="Terminal command — type a command and press Enter"
             aria-describedby="terminal-hint"
