@@ -256,9 +256,9 @@ function getResponse(cmd) {
         { text: `  ${"Email".padEnd(8)}: ${email}`, type: 'output' },
         { text: `  ${"Mobile".padEnd(8)}: ${mobile}`, type: 'output' },
         { text: `  ${"Website".padEnd(8)}: ${web}`, type: 'output' },
-        { text: `  GitHub`, type: 'command', link: github },
-        { text: `  LinkedIn`, type: 'command', link: linkedin },
-        { text: `  X (Twitter)`, type: 'command', link: xUrl },
+        { text: `  GitHub ↗`, type: 'command', link: github },
+        { text: `  LinkedIn ↗`, type: 'command', link: linkedin },
+        { text: `  X ↗`, type: 'command', link: xUrl },
       ];
     }
 
@@ -440,8 +440,33 @@ export default function Terminal() {
     stream(response);
   };
 
-  /* ── ↑ / ↓ for command history ── */
+  /* ── Keyboard Shortcuts (Arrows & Ctrl+C) ── */
   const handleKeyDown = (e) => {
+    // Handle Ctrl+C to cancel stream or clear input
+    if (e.key === 'c' && e.ctrlKey) {
+      // Allow default copy behavior if text is actually selected
+      if (window.getSelection().toString().length > 0) return;
+      
+      e.preventDefault();
+
+      if (streaming) {
+        // Cancel active streaming
+        queueRef.current = [];
+        activeRef.current = false;
+        setStreaming(false);
+        setStreamingLine(null);
+        setHistory(prev => [...prev, { text: '^C', type: 'error' }]);
+      } else {
+        // Clear current input prompt
+        setHistory(prev => [
+          ...prev, 
+          { text: `PS C:\\Users\\Tharinda\\portfolio> ${input}^C`, type: 'command' }
+        ]);
+        setInput('');
+      }
+      return;
+    }
+
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       const idx = Math.min(historyIdx + 1, cmdHistory.length - 1);
@@ -650,7 +675,7 @@ export default function Terminal() {
             onClick={handleCaret}
             onFocus={handleCaret}
             onScroll={syncScroll}
-            disabled={streaming}
+            readOnly={streaming}
             autoFocus
             aria-label="Terminal command — type a command and press Enter"
             aria-describedby="terminal-hint"
