@@ -425,6 +425,8 @@ export default function Terminal() {
 
   return (
     <div
+      role="region"
+      aria-label="Interactive portfolio terminal"
       className="terminal-wrapper"
       onClick={() => inputRef.current?.focus()}
       style={{
@@ -451,7 +453,7 @@ export default function Terminal() {
         borderBottom: '1px solid rgba(255,255,255,0.06)',
         flexShrink: 0,
       }}>
-        <div style={{ display: 'flex', gap: '7px' }}>
+        <div style={{ display: 'flex', gap: '7px' }} aria-hidden="true">
           {['#ff5f57','#ffbd2e','#28c840'].map(c => (
             <span key={c} style={{ width: 12, height: 12, borderRadius: '50%', background: c, display: 'block' }} />
           ))}
@@ -470,15 +472,21 @@ export default function Terminal() {
       </div>
 
       {/* ── History ── */}
-      <div style={{
-        flex: 1,
-        background: '#0d0e1a',
-        padding: '14px 20px',
-        overflowY: 'auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1px',
-      }}>
+      <div
+        role="log"
+        aria-label="Terminal output"
+        aria-live="polite"
+        aria-atomic="false"
+        style={{
+          flex: 1,
+          background: '#0d0e1a',
+          padding: '14px 20px',
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '1px',
+        }}
+      >
         {history.map((line, i) => {
           // Use strict type check so typing animation lines don't get treated as spacers
           if (line.type === 'spacer') {
@@ -506,6 +514,7 @@ export default function Terminal() {
                     href={line.link} 
                     target="_blank" 
                     rel="noopener noreferrer" 
+                    aria-label={`${line.text.trim()} (opens in new tab)`}
                     style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: '4px' }}
                   >
                     {line.text.replace(/^\s*/, '')}
@@ -527,6 +536,7 @@ export default function Terminal() {
       {/* ── Input row ── */}
       <form
         onSubmit={handleCommand}
+        aria-label="Terminal command input"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -568,7 +578,19 @@ export default function Terminal() {
             </span>
             {input.slice(caretPos + 1)}
           </div>
+          {/* Visually-hidden label satisfies accessibility requirement */}
+          <label
+            htmlFor="terminal-cmd-input"
+            style={{
+              position: 'absolute', width: 1, height: 1,
+              padding: 0, margin: -1, overflow: 'hidden',
+              clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0,
+            }}
+          >
+            Type a command and press Enter
+          </label>
           <input
+            id="terminal-cmd-input"
             ref={inputRef}
             type="text"
             value={input}
@@ -580,6 +602,12 @@ export default function Terminal() {
             onScroll={syncScroll}
             disabled={streaming}
             autoFocus
+            aria-label="Terminal command — type a command and press Enter"
+            aria-describedby="terminal-hint"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             style={{
               flex: 1,
               background: 'transparent',
@@ -591,6 +619,16 @@ export default function Terminal() {
               fontSize: '0.82rem',
             }}
           />
+          <span
+            id="terminal-hint"
+            style={{
+              position: 'absolute', width: 1, height: 1,
+              padding: 0, margin: -1, overflow: 'hidden',
+              clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0,
+            }}
+          >
+            Use arrow up and down keys to navigate command history.
+          </span>
         </div>
       </form>
     </div>
