@@ -40,6 +40,7 @@ function getResponse(cmd) {
         { text: "NAME                DESCRIPTION", type: 'header' },
         { text: "----                -----------", type: 'header' },
         { text: "help              - Show available commands", type: 'output' },
+        { text: "ask <question>    - Ask my AI assistant anything!", type: 'command' },
         { text: "about             - About me", type: 'output' },
         { text: "education         - View my education background", type: 'output' },
         { text: "projects          - View my recent work", type: 'output' },
@@ -412,7 +413,7 @@ export default function Terminal() {
   }, [processQueue]);
 
   /* ── Handle submitted command ── */
-  const handleCommand = (e) => {
+  const handleCommand = async (e) => {
     e.preventDefault();
     if (!input.trim() || streaming) return;
 
@@ -428,15 +429,59 @@ export default function Terminal() {
       return;
     }
 
-    const response = getResponse(cmd);
-
-    // Add spacer + command line instantly, then stream the response
+    // Add spacer + command line instantly
     setHistory(prev => [
       ...prev,
       { text: '', type: 'spacer' },
       { text: `PS C:\\Users\\Tharinda\\portfolio> ${raw}`, type: 'command' },
     ]);
     setInput('');
+
+    // --- AI Assistant Integration ---
+    if (cmd.startsWith('ask ') || cmd.startsWith('ai ')) {
+      const question = raw.replace(/^(ask|ai)\s+/i, '').trim();
+      if (!question) {
+        stream([{ text: "  Usage: ask <your question>", type: 'error' }]);
+        return;
+      }
+
+      const thinkingId = Date.now();
+      setHistory(prev => [...prev, { id: thinkingId, text: "  Thinking...", type: 'system' }]);
+
+      try {
+        const contextObj = {
+          name: _profile?.name,
+          title: _profile?.title,
+          about: _profile?.about?.me || _profile?.about?.description || _profile?.about?.text,
+          email: _profile?.email || _profile?.['Email (work)'],
+          skills: _profile?.skills?.map(s => `${s.category}: ${s.items}`).join(' | '),
+          projects: _profile?.projects?.map(p => `${p.name} (${p.technologies || p.stack})`).join(', ')
+        };
+
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: question, context: JSON.stringify(contextObj) })
+        });
+        
+        const data = await res.json();
+        setHistory(prev => prev.filter(line => line.id !== thinkingId));
+        
+        if (data.error) {
+           stream([{ text: `  Error: ${data.error}`, type: 'error' }]);
+        } else {
+           const lines = data.answer.split('\n').map(l => ({ text: `  ${l}`, type: 'output' }));
+           stream(lines);
+        }
+      } catch (err) {
+        setHistory(prev => prev.filter(line => line.id !== thinkingId));
+        stream([{ text: `  Connection failed: ${err.message}`, type: 'error' }]);
+      }
+      return;
+    }
+    // --------------------------------
+
+    const response = getResponse(cmd);
     stream(response);
   };
 
