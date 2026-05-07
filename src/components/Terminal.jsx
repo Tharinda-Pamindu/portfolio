@@ -40,7 +40,6 @@ function getResponse(cmd) {
         { text: "NAME                DESCRIPTION", type: 'header' },
         { text: "----                -----------", type: 'header' },
         { text: "help              - Show available commands", type: 'output' },
-        { text: "ask <question>    - Ask my AI assistant anything!", type: 'command' },
         { text: "about             - About me", type: 'output' },
         { text: "education         - View my education background", type: 'output' },
         { text: "projects          - View my recent work", type: 'output' },
@@ -412,13 +411,22 @@ export default function Terminal() {
     }
   }, [processQueue]);
 
+  const VALID_COMMANDS = ['help', 'about', 'education', 'projects', 'skills', 'experience', 'certifications', 'contact', 'sudo', 'clear'];
+
   /* ── Handle submitted command ── */
   const handleCommand = async (e) => {
     e.preventDefault();
     if (!input.trim() || streaming) return;
 
     const raw = input.trim();
-    const cmd = raw.toLowerCase();
+    let cmd = raw.toLowerCase();
+
+    // Strip "ask" or "ai" prefix if user still types it
+    let question = raw;
+    if (cmd.startsWith('ask ') || cmd.startsWith('ai ')) {
+      question = raw.replace(/^(ask|ai)\s+/i, '').trim();
+      cmd = question.toLowerCase();
+    }
 
     setCmdHistory(prev => [raw, ...prev]);
     setHistoryIdx(-1);
@@ -437,52 +445,58 @@ export default function Terminal() {
     ]);
     setInput('');
 
-    // --- AI Assistant Integration ---
-    if (cmd.startsWith('ask ') || cmd.startsWith('ai ')) {
-      const question = raw.replace(/^(ask|ai)\s+/i, '').trim();
-      if (!question) {
-        stream([{ text: "  Usage: ask <your question>", type: 'error' }]);
-        return;
-      }
+    // Handle Greetings
+    if (cmd === 'hi' || cmd === 'hello' || cmd === 'hey') {
+       stream([
+         { text: "  Hello there! 👋", type: 'output' },
+         { text: "  I'm an AI assistant built into this terminal.", type: 'output' },
+         { text: "  Feel free to ask me anything about Tharinda, or type 'help' for standard commands.", type: 'dim' }
+       ]);
+       return;
+    }
 
-      const thinkingId = Date.now();
-      setHistory(prev => [...prev, { id: thinkingId, text: "  Thinking...", type: 'system' }]);
-
-      try {
-        const contextObj = {
-          name: _profile?.name,
-          title: _profile?.title,
-          about: _profile?.about?.me || _profile?.about?.description || _profile?.about?.text,
-          email: _profile?.email || _profile?.['Email (work)'],
-          skills: _profile?.skills?.map(s => `${s.category}: ${s.items}`).join(' | '),
-          projects: _profile?.projects?.map(p => `${p.name} (${p.technologies || p.stack})`).join(', ')
-        };
-
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: question, context: JSON.stringify(contextObj) })
-        });
-        
-        const data = await res.json();
-        setHistory(prev => prev.filter(line => line.id !== thinkingId));
-        
-        if (data.error) {
-           stream([{ text: `  Error: ${data.error} - ${data.details || ''}`, type: 'error' }]);
-        } else {
-           const lines = data.answer.split('\n').map(l => ({ text: `  ${l}`, type: 'output' }));
-           stream(lines);
-        }
-      } catch (err) {
-        setHistory(prev => prev.filter(line => line.id !== thinkingId));
-        stream([{ text: `  Connection failed: ${err.message}`, type: 'error' }]);
-      }
+    // Determine if it's a known static command
+    if (VALID_COMMANDS.includes(cmd)) {
+      const response = getResponse(cmd);
+      stream(response);
       return;
     }
-    // --------------------------------
 
-    const response = getResponse(cmd);
-    stream(response);
+    // --- AI Assistant Integration for Unknown Inputs ---
+    if (!question) return;
+
+    const thinkingId = Date.now();
+    setHistory(prev => [...prev, { id: thinkingId, text: "  Thinking...", type: 'system' }]);
+
+    try {
+      const contextObj = {
+        name: _profile?.name,
+        title: _profile?.title,
+        about: _profile?.about?.me || _profile?.about?.description || _profile?.about?.text,
+        email: _profile?.email || _profile?.['Email (work)'],
+        skills: _profile?.skills?.map(s => `${s.category}: ${s.items}`).join(' | '),
+        projects: _profile?.projects?.map(p => `${p.name} (${p.technologies || p.stack})`).join(', ')
+      };
+
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: question, context: JSON.stringify(contextObj) })
+      });
+      
+      const data = await res.json();
+      setHistory(prev => prev.filter(line => line.id !== thinkingId));
+      
+      if (data.error) {
+          stream([{ text: `  Error: ${data.error} - ${data.details || ''}`, type: 'error' }]);
+      } else {
+          const lines = data.answer.split('\n').map(l => ({ text: `  ${l}`, type: 'output' }));
+          stream(lines);
+      }
+    } catch (err) {
+      setHistory(prev => prev.filter(line => line.id !== thinkingId));
+      stream([{ text: `  Connection failed: ${err.message}`, type: 'error' }]);
+    }
   };
 
   /* ── Keyboard Shortcuts (Arrows & Ctrl+C) ── */
