@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     // Initialize the Gemini SDK
     const genAI = new GoogleGenerativeAI(apiKey);
     // Use the fast and free gemini-1.5-flash model
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash-latest' });
 
     // Construct the context-aware prompt
     const systemPrompt = `You are an AI assistant embedded directly inside Tharinda Wickramasinghe's interactive portfolio terminal.
