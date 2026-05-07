@@ -7,7 +7,7 @@ const BOOT_LINES = [
   { text: 'Initializing hardware interfaces ...',       delay: 300 },
   { text: 'CPU: Portfolio-Core @ 4.2GHz ... [OK]',      delay: 600 },
   { text: 'Loading GPU drivers ...',                    delay: 900 },
-  { text: 'Mounting 3D engine (Three.js) ...',          delay: 1200 },
+  { text: 'Mounting 3D engine ...',                     delay: 1200 },
   { text: 'Compiling shaders ...',                      delay: 1600 },
   { text: 'Loading assets ...',                         delay: 2000 },
   { text: 'Starting tharinda@portfolio ...',            delay: 2400 },
