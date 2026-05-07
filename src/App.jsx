@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import Card3D from './components/Card3D';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
+const Card3D = lazy(() => import('./components/Card3D'));
 import Terminal from './components/Terminal';
 import Preloader from './components/Preloader';
 import { useProfile } from './hooks/useProfile';
@@ -52,7 +52,9 @@ function App() {
 
         <main id="main-content" className="pane-left" aria-label="3D ID card">
           <div style={{ position: 'absolute', width: '100%', height: '100%' }}>
-            <Card3D />
+            <Suspense fallback={null}>
+              <Card3D />
+            </Suspense>
           </div>
         </main>
 
