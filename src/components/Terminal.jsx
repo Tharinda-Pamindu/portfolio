@@ -468,7 +468,7 @@ export default function Terminal() {
         setHistory(prev => prev.filter(line => line.id !== thinkingId));
         
         if (data.error) {
-           stream([{ text: `  Error: ${data.error}`, type: 'error' }]);
+           stream([{ text: `  Error: ${data.error} - ${data.details || ''}`, type: 'error' }]);
         } else {
            const lines = data.answer.split('\n').map(l => ({ text: `  ${l}`, type: 'output' }));
            stream(lines);
