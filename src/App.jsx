@@ -27,23 +27,36 @@ function App() {
           so useProgress inside Preloader can track its real loading progress. */}
       <Preloader onComplete={() => setReady(true)} />
 
+      {/* Skip-to-content link for keyboard / screen reader users */}
+      <a
+        href="#terminal-region"
+        style={{
+          position: 'absolute', left: '-9999px', top: 'auto',
+          width: 1, height: 1, overflow: 'hidden',
+        }}
+        onFocus={e => { e.target.style.left = '1rem'; e.target.style.width = 'auto'; e.target.style.height = 'auto'; }}
+        onBlur={e => { e.target.style.left = '-9999px'; e.target.style.width = '1px'; e.target.style.height = '1px'; }}
+      >
+        Skip to terminal
+      </a>
+
       <div className="app-container" style={{ opacity: ready ? 1 : 0, transition: 'opacity 0.5s ease' }}>
-        <div className="scanlines"></div>
+        <div className="scanlines" aria-hidden="true"></div>
         
-        <header className="header">
+        <header className="header" role="banner" aria-label="Site header">
           <div>
             <h1>{profile?.name ?? 'Tharinda Wickramasinghe'}</h1>
             <p>{profile?.title ?? 'Software Developer'}</p>
           </div>
         </header>
 
-        <main className="pane-left">
+        <main id="main-content" className="pane-left" aria-label="3D ID card">
           <div style={{ position: 'absolute', width: '100%', height: '100%' }}>
             <Card3D />
           </div>
         </main>
 
-        <aside className="pane-right">
+        <aside id="terminal-region" className="pane-right" aria-label="Interactive terminal">
           <Terminal />
         </aside>
 
