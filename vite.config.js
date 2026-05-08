@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   base: '/', // Custom domain — served at root, not a GitHub Pages subpath
   build: {
+    sourcemap: true,
     rollupOptions: {
       output: {
         manualChunks(id) {
