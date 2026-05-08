@@ -10,9 +10,16 @@ const formatDate = () => new Date().toLocaleString("en-US", {
 });
 
 function App() {
-  const [ready, setReady]            = useState(false);
+  const [ready, setReady]             = useState(false);
   const [currentDate, setCurrentDate] = useState(formatDate);
+  const [isMobile, setIsMobile]       = useState(window.innerWidth <= 900);
   const { data: profile }             = useProfile();
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth <= 900);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Tick every second so the clock stays live
   useEffect(() => {
@@ -25,7 +32,7 @@ function App() {
       {/* Preloader sits outside app-container and covers the entire viewport.
           Card3D renders its Canvas immediately (off-screen behind the preloader),
           so useProgress inside Preloader can track its real loading progress. */}
-      <Preloader onComplete={() => setReady(true)} />
+      <Preloader onComplete={() => setReady(true)} isMobile={isMobile} />
 
       {/* Skip-to-content link for keyboard / screen reader users */}
       <a
@@ -50,13 +57,15 @@ function App() {
           </div>
         </header>
 
-        <main id="main-content" className="pane-left" aria-label="3D ID card">
-          <div style={{ position: 'absolute', width: '100%', height: '100%' }}>
-            <Suspense fallback={null}>
-              <Card3D />
-            </Suspense>
-          </div>
-        </main>
+        {!isMobile && (
+          <main id="main-content" className="pane-left" aria-label="3D ID card">
+            <div style={{ position: 'absolute', width: '100%', height: '100%' }}>
+              <Suspense fallback={null}>
+                <Card3D />
+              </Suspense>
+            </div>
+          </main>
+        )}
 
         <aside id="terminal-region" className="pane-right" aria-label="Interactive terminal">
           <Terminal />

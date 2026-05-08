@@ -31,6 +31,15 @@ const BOOT = [
 let _profile = null;
 
 /* ─────────────────────────────────────────────
+   Inquiry Wizard Questions
+───────────────────────────────────────────── */
+const INQUIRY_QUESTIONS = [
+  { key: 'Client Name', text: "What is your name?" },
+  { key: 'Email Address', text: "What is your email address?" },
+  { key: 'Project Description', text: "What is your project about?" }
+];
+
+/* ─────────────────────────────────────────────
    Build response lines for each command
 ───────────────────────────────────────────── */
 function getResponse(cmd) {
@@ -47,6 +56,7 @@ function getResponse(cmd) {
         { text: "experience        - Show my work history", type: 'output' },
         { text: "certifications    - View my certifications", type: 'output' },
         { text: "contact           - Get my contact information", type: 'output' },
+        { text: "inquiry           - Submit a project inquiry", type: 'output' },
         { text: "sudo              - Something special", type: 'output' },
         { text: "clear             - Clear terminal", type: 'output' },
       ];
@@ -357,6 +367,7 @@ export default function Terminal() {
   const [cmdHistory, setCmdHistory] = useState([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [caretPos, setCaretPos]     = useState(0);
+  const [inquiryState, setInquiryState] = useState({ active: false, step: 0, answers: {} });
   const { data: profile }           = useProfile();
 
   // Keep module-level cache in sync so getResponse() can access it
@@ -411,7 +422,7 @@ export default function Terminal() {
     }
   }, [processQueue]);
 
-  const VALID_COMMANDS = ['help', 'about', 'education', 'projects', 'skills', 'experience', 'certifications', 'contact', 'sudo', 'clear'];
+  const VALID_COMMANDS = ['help', 'about', 'education', 'projects', 'skills', 'experience', 'certifications', 'contact', 'sudo', 'clear', 'inquiry'];
 
   /* ── Handle submitted command ── */
   const handleCommand = async (e) => {
@@ -420,6 +431,68 @@ export default function Terminal() {
 
     const raw = input.trim();
     let cmd = raw.toLowerCase();
+
+    // If inquiry mode is active, handle answers
+    if (inquiryState.active) {
+      if (cmd === 'cancel' || cmd === 'exit') {
+        setHistory(prev => [...prev, { text: `> ${raw}`, type: 'command' }, { text: "  Inquiry cancelled.", type: 'error' }]);
+        setInquiryState({ active: false, step: 0, answers: {} });
+        setInput('');
+        return;
+      }
+
+      setHistory(prev => [...prev, { text: `> ${raw}`, type: 'command' }]);
+      setInput('');
+
+      const newAnswers = { ...inquiryState.answers, [INQUIRY_QUESTIONS[inquiryState.step].key]: raw };
+      const nextStep = inquiryState.step + 1;
+
+      if (nextStep < INQUIRY_QUESTIONS.length) {
+        setInquiryState({ ...inquiryState, step: nextStep, answers: newAnswers });
+        stream([{ text: `  ${INQUIRY_QUESTIONS[nextStep].text}`, type: 'output' }, { text: "  (Type 'cancel' to exit)", type: 'dim' }]);
+      } else {
+        // Complete! Send to EmailJS
+        setInquiryState({ active: false, step: 0, answers: {} });
+        stream([{ text: "  Submitting your inquiry...", type: 'system' }]);
+
+        try {
+          const serviceId = import.meta.env.VITE_EMAILJS_SERVICE_ID;
+          const templateId = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
+          const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
+
+          if (!serviceId || !templateId || !publicKey) {
+             throw new Error("EmailJS keys are missing in .env");
+          }
+
+          const payload = {
+            service_id: serviceId,
+            template_id: templateId,
+            user_id: publicKey,
+            template_params: {
+              from_name: newAnswers['Client Name'],
+              reply_to: newAnswers['Email Address'],
+              message: newAnswers['Project Description']
+            }
+          };
+
+          const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          
+          if (res.ok) {
+            stream([{ text: "  ✅ Inquiry submitted successfully! I will get back to you soon.", type: 'output' }]);
+          } else {
+            const errorText = await res.text();
+            stream([{ text: `  ❌ Failed to submit: ${errorText}`, type: 'error' }]);
+          }
+        } catch (err) {
+          stream([{ text: `  ❌ Error: ${err.message}`, type: 'error' }]);
+        }
+      }
+      return;
+    }
 
     // Strip "ask" or "ai" prefix if user still types it
     let question = raw;
@@ -453,6 +526,17 @@ export default function Terminal() {
          { text: "  Feel free to ask me anything about Tharinda, or type 'help' for standard commands.", type: 'dim' }
        ]);
        return;
+    }
+
+    // Handle inquiry start
+    if (cmd === 'inquiry') {
+      setInquiryState({ active: true, step: 0, answers: {} });
+      stream([
+        { text: "  --- PROJECT INQUIRY ---", type: 'header' },
+        { text: `  ${INQUIRY_QUESTIONS[0].text}`, type: 'output' },
+        { text: "  (Type 'cancel' to exit)", type: 'dim' }
+      ]);
+      return;
     }
 
     // Determine if it's a known static command
