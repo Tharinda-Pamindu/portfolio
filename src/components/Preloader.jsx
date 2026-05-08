@@ -13,7 +13,7 @@ const BOOT_LINES = [
   { text: 'Starting tharinda@portfolio ...',            delay: 2400 },
 ];
 
-export default function Preloader({ onComplete }) {
+export default function Preloader({ onComplete, isMobile }) {
   const { progress } = useProgress();         // tracks drei / Three.js asset loading
   const [visibleLines, setVisibleLines] = useState([]);
   const [fadeOut, setFadeOut]           = useState(false);
@@ -29,9 +29,9 @@ export default function Preloader({ onComplete }) {
     return () => timers.forEach(clearTimeout);
   }, []);
 
-  // Once 3D assets reach 100% AND minimum boot time has elapsed, fade out
+  // Once 3D assets reach 100% (or if mobile) AND minimum boot time has elapsed, fade out
   useEffect(() => {
-    if (progress >= 100) {
+    if (progress >= 100 || isMobile) {
       // Give the boot sequence at least 2.8s before allowing exit
       const minWait = setTimeout(() => {
         setFadeOut(true);
@@ -40,7 +40,7 @@ export default function Preloader({ onComplete }) {
       }, Math.max(0, 2800));
       return () => clearTimeout(minWait);
     }
-  }, [progress]);
+  }, [progress, isMobile]);
 
   useEffect(() => {
     if (done && onComplete) onComplete();
@@ -84,13 +84,13 @@ export default function Preloader({ onComplete }) {
         <div className="preloader__bar-wrap">
           <div
             className="preloader__bar-fill"
-            style={{ width: `${progress}%` }}
+            style={{ width: `${isMobile ? 100 : progress}%` }}
           />
         </div>
 
         {/* Numeric progress */}
         <div className="preloader__pct">
-          {Math.round(progress)}% loaded
+          {Math.round(isMobile ? 100 : progress)}% loaded
         </div>
       </div>
     </div>
