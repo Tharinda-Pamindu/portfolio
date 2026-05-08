@@ -473,10 +473,7 @@ export default function Card3D() {
   return (
     <Canvas
       camera={{ position: [0, 0, 8], fov: 40 }}
-      style={{ touchAction: 'none' }}
-      onCreated={({ gl }) => {
-        gl.domElement.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-      }}
+      style={{ touchAction: 'pan-y' }}
     >
       <ResponsiveCamera />
       <ambientLight intensity={0.4} />

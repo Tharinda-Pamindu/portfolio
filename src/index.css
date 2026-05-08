@@ -106,7 +106,7 @@ body {
   align-items: center;
   justify-content: center;
   z-index: 1;
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 .pane-right {
