@@ -159,14 +159,14 @@ a {
     padding: 1.5rem;
   }
   .pane-left {
-    min-height: 50vh;
+    display: none;
   }
   .pane-right {
     padding: 1.5rem;
     align-items: center;
   }
   .terminal-wrapper {
-    height: 70vh;
+    height: 80vh;
     max-width: 100%;
   }
   .footer {
