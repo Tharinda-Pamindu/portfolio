@@ -1,16 +1,20 @@
-# Contributing to the 3D Native Portfolio
+# Contributing to the Tharinda's Portfolio
 
 We're glad you're reading this, because we need volunteer developers to help this project come to its full potential! 
 
-Since this portfolio project is distributed under the **"DO WHAT THE F*CK YOU WANT TO PUBLIC LICENSE" (WTFPL)**, the contribution process is incredibly relaxed.
+Since this portfolio project is distributed under the **"WTFDYW" (Do What The F*ck You Want)** license, the contribution process is incredibly relaxed.
+
+## Important Note on Branches
+**If you are contributing to this project, you MUST use the `Tharinda/dev` branch.** Please do not commit or open pull requests against the `main` or `master` branches directly.
 
 ## How to Contribute
 
 1. **Fork the repository!** Let your imagination run wild. Since it's a personal portfolio template powered by a retro terminal and 3D scenes, there are infinite ways you can skin, mod, and theme it.
-2. **Create a feature branch:** `git checkout -b my-new-feature`
-3. **Commit your changes:** `git commit -am 'Add some feature'`
-4. **Push to the branch:** `git push origin my-new-feature`
-5. **Submit a pull request :D**
+2. **Checkout the dev branch:** `git checkout Tharinda/dev`
+3. **Create your feature branch off dev:** `git checkout -b my-new-feature`
+4. **Commit your changes:** `git commit -am 'Add some feature'`
+5. **Push to your branch:** `git push origin my-new-feature`
+6. **Submit a pull request targeting `Tharinda/dev` :D**
 
 ## Areas for Contribution
 - **New Terminal Commands:** Want to add a `sudo`, `neofetch`, or a mini-game command inside the terminal? Go for it!
@@ -18,5 +22,3 @@ Since this portfolio project is distributed under the **"DO WHAT THE F*CK YOU WA
 - **Performance Optimizations:** Any WebGL / React Three Fiber / physics payload reductions are always welcome.
 - **Themes!** Have a cool CRT monitor effect or a matrix theme? We'd love to see it.
 
-## The WTFPL approach
-As the license explicitly states: *Just do what the f*ck you want to.* If you find a bug, open an issue. If you hate the code, rewrite it. We appreciate any and all feedback, pull requests, and forks. Let's make the web a fun standard again!

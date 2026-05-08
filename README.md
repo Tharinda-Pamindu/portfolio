@@ -34,19 +34,19 @@ Want to run the simulation locally on your own rig? Open your terminal:
 > npm install
 ```
 
-*Wait.* You need the access keys. Provide a `.env` file in the root sector to sync with your database:
-```env
-VITE_FIREBASE_API_KEY="..."
-VITE_FIREBASE_AUTH_DOMAIN="..."
-VITE_FIREBASE_PROJECT_ID="..."
-...
-```
+*Wait.* You need the access keys. Create a `.env` file in the root sector to sync with your database. Please refer to the [`.env.example`](.env.example) file for the required environment structure and keys.
 
 Then initiate the core:
 ```bash
 > npm run dev
 ```
 
+### [ DOCUMENTS ]
+* [Contributing Guidelines](CONTRIBUTING.md)
+* [Code of Conduct](CODE_OF_CONDUCT.md)
+* [Code of Ethics](CODE_OF_ETHICS.md)
+* [License](LICENSE)
+
 ### [ EOF ]
 Simulation designed, engineered, and maintained by **Tharinda Wickramasinghe**.  
-*Permission granted to fork and reverse-engineer under the MIT License.*
+*Permission granted to fork and reverse-engineer under the WTFDYW License.*
