@@ -549,6 +549,21 @@ export default function Terminal() {
     // --- AI Assistant Integration for Unknown Inputs ---
     if (!question) return;
 
+    // ── Input validation: reject short / meaningless inputs before hitting the API ──
+    const trimmedQ = question.trim();
+    const isTooshort = trimmedQ.length < 3;
+    const isSingleWord = !trimmedQ.includes(' ');
+    const looksLikeGibberish = isSingleWord && trimmedQ.length < 4 && !/^[a-z]{3,}$/i.test(trimmedQ);
+
+    if (isTooshort || looksLikeGibberish) {
+      stream([
+        { text: `  Hmm, "${trimmedQ}" doesn't look like a command or question.`, type: 'error' },
+        { text: "  Try typing 'help' to see available commands,", type: 'dim' },
+        { text: "  or ask me something like: 'What projects has Tharinda built?'", type: 'dim' },
+      ]);
+      return;
+    }
+
     const thinkingId = Date.now();
     setHistory(prev => [...prev, { id: thinkingId, text: "  Thinking...", type: 'system' }]);
 
@@ -570,16 +585,22 @@ export default function Terminal() {
       
       const data = await res.json();
       setHistory(prev => prev.filter(line => line.id !== thinkingId));
-      
+       
       if (data.error) {
-          stream([{ text: `  Error: ${data.error} - ${data.details || ''}`, type: 'error' }]);
+          stream([
+            { text: "  Sorry, I couldn't process your request right now.", type: 'error' },
+            { text: "  Please try again in a moment, or type 'help' for available commands.", type: 'dim' },
+          ]);
       } else {
           const lines = data.answer.split('\n').map(l => ({ text: `  ${l}`, type: 'output' }));
           stream(lines);
       }
     } catch (err) {
       setHistory(prev => prev.filter(line => line.id !== thinkingId));
-      stream([{ text: `  Connection failed: ${err.message}`, type: 'error' }]);
+      stream([
+        { text: "  Oops! Something went wrong on my end.", type: 'error' },
+        { text: "  Please check your connection and try again.", type: 'dim' },
+      ]);
     }
   };
 
