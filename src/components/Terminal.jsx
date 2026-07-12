@@ -585,7 +585,7 @@ export default function Terminal() {
       
       const data = await res.json();
       setHistory(prev => prev.filter(line => line.id !== thinkingId));
-      
+       
       if (data.error) {
           stream([
             { text: "  Sorry, I couldn't process your request right now.", type: 'error' },
