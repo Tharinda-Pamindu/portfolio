@@ -17,18 +17,91 @@ function ResponsiveCamera() {
 }
 
 // ─── Physics constants ────────────────────────────────────────────────────────
-const ANCHOR_Y  =  3.6;
-const SEG_COUNT =  8;      // further reduced segment count
-const SEG_LEN   =  0.15;   // total strap ≈ 2.10
-const CARD_H    =  4.2;
-const GRAVITY   = -30;
-const DAMPING   =  0.987;
-const ITERS     =  12;     // higher = stiffer rope
+const ANCHOR_Y       =  3.6;
+const SEG_COUNT      =  8;       // rope segments (the card hangs below the last one)
+const SEG_LEN        =  0.15;    // total strap ≈ 1.20
+const CARD_H         =  4.2;
+const CARD_OFFSET    =  2.70;    // rope tip → card centre (room for the clip assembly)
+const GROUP_SCALE    =  0.82;
+const GRAVITY        = -30;
+const FIXED_DT       =  1 / 120; // physics runs at a fixed rate, independent of display Hz
+const MAX_SUBSTEPS   =  8;       // cap catch-up work after a long frame / tab switch
+const DAMPING        =  0.9935;  // per fixed step (≈ 0.987 per 60 Hz frame)
+const ITERS          =  12;      // constraint iterations per step — higher = stiffer rope
+const CARD_INV_MASS  =  0.25;    // card is 4× heavier than a rope node → real pendulum inertia
+const DRAG_STIFFNESS =  0.35;    // how tightly the grabbed card follows the pointer (0–1 per step)
+const MAX_STEP_MOVE  =  0.25;    // speed clamp (units per step) so hard flings can't explode
+const SLEEP_EPS      =  1e-9;    // squared per-step speed below which the whole rope rests
+const YAW_PER_SPEED  =  0.05;    // card twist per unit of sideways speed
+const MAX_YAW        =  0.35;
+const YAW_RESPONSE   =  6;       // how quickly the twist follows (per second)
+
+const TIP  = SEG_COUNT;          // last rope node — the card's hinge
+const CARD = SEG_COUNT + 1;      // extra heavy node at the card's centre
 
 function initNodes() {
-  return Array.from({ length: SEG_COUNT + 1 }, (_, i) => ({
+  const nodes = Array.from({ length: SEG_COUNT + 1 }, (_, i) => ({
     x: 0, y: ANCHOR_Y - i * SEG_LEN, z: 0,
   }));
+  nodes.push({ x: 0, y: nodes[TIP].y - CARD_OFFSET, z: 0 });
+  return nodes;
+}
+
+const invMass = (i) => (i === 0 ? 0 : i === CARD ? CARD_INV_MASS : 1);
+
+// One fixed-size physics step. `drag` is the card's target position, or null.
+function stepRope(nodes, prev, drag) {
+  // 1. Verlet integrate gravity + inertia (skip fixed anchor node 0).
+  //    The whole rope sleeps together, so a slow swing never sticks axis-by-axis.
+  let maxSpeedSq = 0;
+  for (let i = 1; i < nodes.length; i++) {
+    const dx = nodes[i].x - prev[i].x, dy = nodes[i].y - prev[i].y, dz = nodes[i].z - prev[i].z;
+    maxSpeedSq = Math.max(maxSpeedSq, dx*dx + dy*dy + dz*dz);
+  }
+  const asleep = !drag && maxSpeedSq < SLEEP_EPS;
+
+  for (let i = 1; i < nodes.length; i++) {
+    const n = nodes[i], p = prev[i];
+    let vx = 0, vy = 0, vz = 0;
+    if (!asleep) {
+      vx = (n.x - p.x) * DAMPING;
+      vy = (n.y - p.y) * DAMPING;
+      vz = (n.z - p.z) * DAMPING;
+      const speedSq = vx*vx + vy*vy + vz*vz;
+      if (speedSq > MAX_STEP_MOVE * MAX_STEP_MOVE) {
+        const s = MAX_STEP_MOVE / Math.sqrt(speedSq);
+        vx *= s; vy *= s; vz *= s;
+      }
+    }
+    p.x = n.x; p.y = n.y; p.z = n.z;
+    n.x += vx;
+    n.y += vy + GRAVITY * FIXED_DT * FIXED_DT;
+    n.z += vz;
+  }
+
+  // 2. Pull the grabbed card toward the pointer. Moving position (not prev)
+  //    lets Verlet turn pointer motion into momentum, so releasing flings the card.
+  if (drag) {
+    const c = nodes[CARD];
+    c.x += (drag.x - c.x) * DRAG_STIFFNESS;
+    c.y += (drag.y - c.y) * DRAG_STIFFNESS;
+  }
+
+  // 3. Mass-weighted constraint solver — re-pin anchor each iteration
+  for (let iter = 0; iter < ITERS; iter++) {
+    nodes[0].x = 0; nodes[0].y = ANCHOR_Y; nodes[0].z = 0;
+
+    for (let i = 1; i < nodes.length; i++) {
+      const a = nodes[i - 1], b = nodes[i];
+      const wa = invMass(i - 1), wb = invMass(i);
+      const rest = i === CARD ? CARD_OFFSET : SEG_LEN;
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      const dist = Math.sqrt(dx*dx + dy*dy + dz*dz) || 0.0001;
+      const k = (dist - rest) / (dist * (wa + wb));
+      a.x += dx * k * wa; a.y += dy * k * wa; a.z += dz * k * wa;
+      b.x -= dx * k * wb; b.y -= dy * k * wb; b.z -= dz * k * wb;
+    }
+  }
 }
 
 // ─── Flat Ribbon Geometry (matches real lanyard strap shape) ─────────────────
@@ -176,20 +249,24 @@ function Badge() {
   const lanyardTex = useLanyardTexture(profile);
 
   // Physics nodes
-  const pos     = useRef(initNodes());
-  const prevPos = useRef(initNodes());
-  const dragging  = useRef(false);
-  const lastPt    = useRef({ x: 0, y: 0 });
+  const pos         = useRef(initNodes());
+  const prevPos     = useRef(initNodes());
+  const accumulator = useRef(0);
+  const dragging    = useRef(false);
+  const lastPt      = useRef({ x: 0, y: 0 });
+  const grabOffset  = useRef({ x: 0, y: 0 });
+  const yaw         = useRef(0);
 
   // Refs for 3D objects
   const strapMeshRef = useRef();
   const cardRef      = useRef();
 
-  // Flat ribbon geometry — mutated each frame (never recreated)
-  const strapGeo = useRef(buildRibbonGeo());
-  const curve    = useRef(new THREE.CatmullRomCurve3(initNodes().map(n => new THREE.Vector3(n.x, n.y, n.z))));
-  const curvePts = useRef(initNodes().map(n => new THREE.Vector3(n.x, n.y, n.z)));
-  const _dir     = useRef(new THREE.Vector3());
+  // Flat ribbon geometry + curve — mutated each frame (never recreated)
+  const strapGeo = useMemo(() => buildRibbonGeo(), []);
+  const curvePts = useMemo(() => initNodes().slice(0, TIP + 1).map(n => new THREE.Vector3(n.x, n.y, n.z)), []);
+  const curve    = useMemo(() => new THREE.CatmullRomCurve3(curvePts), [curvePts]);
+  const _tip     = useMemo(() => new THREE.Vector3(), []);
+  const _card    = useMemo(() => new THREE.Vector3(), []);
 
   // ── Global drag listeners ────────────────────────────────────────────────
   useEffect(() => {
@@ -199,7 +276,12 @@ function Badge() {
     };
     const up = () => { dragging.current = false; document.body.style.cursor = 'auto'; };
     const mm = (e) => move(e.clientX, e.clientY);
-    const tm = (e) => { e.preventDefault(); move(e.touches[0].clientX, e.touches[0].clientY); };
+    // Only block touch scrolling while the card is actually held
+    const tm = (e) => {
+      if (!dragging.current) return;
+      e.preventDefault();
+      move(e.touches[0].clientX, e.touches[0].clientY);
+    };
 
     window.addEventListener('mousemove', mm);
     window.addEventListener('mouseup',   up);
@@ -214,125 +296,79 @@ function Badge() {
   }, []);
 
   // ── Physics + render loop ────────────────────────────────────────────────
-  useFrame((state, rawDelta) => {
-    const delta = Math.min(rawDelta, 0.05);
+  useFrame((state, delta) => {
     const nodes = pos.current;
     const prev  = prevPos.current;
 
-    // 1. Verlet integrate gravity + inertia (skip fixed anchor node 0)
-    for (let i = 1; i < nodes.length; i++) {
-      const n = nodes[i], p = prev[i];
-      let vx = (n.x - p.x) * DAMPING;
-      let vy = (n.y - p.y) * DAMPING;
-      let vz = (n.z - p.z) * DAMPING;
-      
-      // Sleep threshold to completely kill micro-jitter when idle
-      if (!dragging.current && Math.abs(vx) < 0.0001) vx = 0;
-      if (!dragging.current && Math.abs(vy) < 0.0001) vy = 0;
-      if (!dragging.current && Math.abs(vz) < 0.0001) vz = 0;
-
-      p.x = n.x; p.y = n.y; p.z = n.z;
-      n.x += vx;
-      n.y += vy + GRAVITY * delta * delta;
-      n.z += vz;
-    }
-
-    // 2. Apply drag force to last node (card hinge)
+    // Pointer → card target in this group's local space (undo GROUP_SCALE,
+    // keep the grab offset so the card doesn't jump to the cursor)
+    let drag = null;
     if (dragging.current) {
-      const canvas = state.gl.domElement;
-      const rect   = canvas.getBoundingClientRect();
-      const ndcX   =  ((lastPt.current.x - rect.left) / rect.width)  * 2 - 1;
-      const ndcY   = -((lastPt.current.y - rect.top)  / rect.height) * 2 + 1;
-      const wx = ndcX * (state.viewport.width  / 2);
-      const wy = ndcY * (state.viewport.height / 2);
-      
-      const tip = nodes[nodes.length - 1];
-      tip.x += (wx - tip.x) * 0.4;
-      tip.y += (wy - tip.y) * 0.4;
+      const rect = state.gl.domElement.getBoundingClientRect();
+      const vp   = state.viewport.getCurrentViewport(state.camera);
+      const ndcX =  ((lastPt.current.x - rect.left) / rect.width)  * 2 - 1;
+      const ndcY = -((lastPt.current.y - rect.top)  / rect.height) * 2 + 1;
+      drag = {
+        x: (ndcX * vp.width  / 2) / GROUP_SCALE - grabOffset.current.x,
+        y: (ndcY * vp.height / 2) / GROUP_SCALE - grabOffset.current.y,
+      };
     }
 
-    // 3. Constraint solver — enforce segment lengths, re-pin anchor each iter
-    for (let iter = 0; iter < ITERS; iter++) {
-      nodes[0].x = 0; nodes[0].y = ANCHOR_Y; nodes[0].z = 0; // fix anchor
-
-      for (let i = 1; i < nodes.length; i++) {
-        const a = nodes[i - 1], b = nodes[i];
-        const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-        const dist = Math.sqrt(dx*dx + dy*dy + dz*dz) || 0.0001;
-        const diff = (dist - SEG_LEN) / dist;
-
-        if (i === 1) {                     // anchor end: move only b
-          b.x -= dx * diff;
-          b.y -= dy * diff;
-          b.z -= dz * diff;
-        } else {                           // free joint: share correction
-          const h = diff * 0.5;
-          a.x += dx * h; a.y += dy * h; a.z += dz * h;
-          b.x -= dx * h; b.y -= dy * h; b.z -= dz * h;
-        }
-      }
+    // Fixed-timestep physics: the same feel at 60, 120 or 144 Hz
+    accumulator.current += Math.min(delta, 0.1);
+    let steps = 0;
+    while (accumulator.current >= FIXED_DT && steps < MAX_SUBSTEPS) {
+      stepRope(nodes, prev, drag);
+      accumulator.current -= FIXED_DT;
+      steps++;
     }
+    if (steps === MAX_SUBSTEPS) accumulator.current = 0;
 
-    // Crucial: after constraints resolve, if dragging, sync ALL previous positions
-    // This prevents the middle of the string from building up explosive artificial velocity
-    if (dragging.current) {
-      for (let i = 1; i < nodes.length; i++) {
-        prev[i].x = nodes[i].x;
-        prev[i].y = nodes[i].y;
-        prev[i].z = nodes[i].z;
-      }
-    }
+    // Render between the last two physics states so motion stays smooth
+    // even when the refresh rate doesn't line up with FIXED_DT
+    const alpha = accumulator.current / FIXED_DT;
+    const lerpNode = (i, out) => out.set(
+      prev[i].x + (nodes[i].x - prev[i].x) * alpha,
+      prev[i].y + (nodes[i].y - prev[i].y) * alpha,
+      prev[i].z + (nodes[i].z - prev[i].z) * alpha,
+    );
 
-    // 4. Update flat ribbon geometry in-place — just attribute needsUpdate, no dispose
+    // Update flat ribbon geometry in-place — just attribute needsUpdate, no dispose
     if (strapMeshRef.current) {
-      for (let i = 0; i < nodes.length; i++) {
-        curvePts.current[i].set(nodes[i].x, nodes[i].y, nodes[i].z);
-      }
-      curve.current.points = curvePts.current;
-      updateRibbonGeo(strapGeo.current, curve.current);
+      for (let i = 0; i <= TIP; i++) lerpNode(i, curvePts[i]);
+      updateRibbonGeo(strapGeo, curve);
     }
 
-    // 5. Rotate + position card using atan2 (safe — no setFromUnitVectors zero-vector risk)
+    // Card swings freely on its clip below the rope tip
     if (cardRef.current) {
-      const tip   = nodes[nodes.length - 1];
-      const above = nodes[nodes.length - 2];
+      lerpNode(TIP, _tip);
+      lerpNode(CARD, _card);
+      cardRef.current.position.set(_card.x, _card.y, 0);
+      // atan2 gives the pendulum angle — safe for any direction
+      cardRef.current.rotation.z = Math.atan2(_card.x - _tip.x, _tip.y - _card.y);
 
-      _dir.current.set(tip.x - above.x, tip.y - above.y, tip.z - above.z);
-      const len = _dir.current.length();
-      if (len > 0.001) {
-        _dir.current.divideScalar(len);
-
-        // Distance from tip to card center (creates space for the clip assembly)
-        const offset = 2.70; 
-
-        cardRef.current.position.set(
-          tip.x + _dir.current.x * offset,
-          tip.y + _dir.current.y * offset,
-          0,
-        );
-
-        // atan2 gives the pendulum angle — completely safe for any direction
-        cardRef.current.rotation.z = Math.atan2(_dir.current.x, -_dir.current.y);
-        cardRef.current.rotation.x = _dir.current.z * 0.4; // depth tilt
-      }
+      // Subtle twist from sideways motion (air resistance) gives the swing depth
+      const vx = (nodes[CARD].x - prev[CARD].x) / FIXED_DT;
+      const targetYaw = THREE.MathUtils.clamp(vx * YAW_PER_SPEED, -MAX_YAW, MAX_YAW);
+      yaw.current += (targetYaw - yaw.current) * (1 - Math.exp(-delta * YAW_RESPONSE));
+      cardRef.current.rotation.y = yaw.current;
     }
-
-    // 6. Ambient sway when idle (disabled by user request)
-    // if (!dragging.current) {
-    //   const t = state.clock.getElapsedTime();
-    //   nodes[nodes.length - 1].x += Math.sin(t * 1.1) * 0.0008;
-    // }
   });
 
   const onPointerDown = (e) => {
     e.stopPropagation();
+    const card = pos.current[CARD];
+    grabOffset.current = {
+      x: e.point.x / GROUP_SCALE - card.x,
+      y: e.point.y / GROUP_SCALE - card.y,
+    };
     dragging.current = true;
     lastPt.current = { x: e.clientX, y: e.clientY };
     document.body.style.cursor = 'grabbing';
   };
 
   return (
-    <group scale={0.82}>
+    <group scale={GROUP_SCALE}>
       {/* Fixed anchor eyelet at ceiling */}
       <mesh position={[0, ANCHOR_Y, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.13, 0.038, 16, 32]} />
@@ -341,7 +377,7 @@ function Badge() {
 
       {/* Flat fabric lanyard ribbon — geometry mutated each frame to bend */}
       <mesh ref={strapMeshRef}>
-        <primitive object={strapGeo.current} attach="geometry" />
+        <primitive object={strapGeo} attach="geometry" />
         <meshPhysicalMaterial 
           map={lanyardTex}
           roughness={0.8}        // Reduced roughness slightly to let text pop
