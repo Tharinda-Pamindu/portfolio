@@ -1,16 +1,18 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useProfile } from '../hooks/useProfile';
+import { useTheme } from '../hooks/useTheme';
 
 /* ─────────────────────────────────────────────
    Colour map shared across the component
 ───────────────────────────────────────────── */
+// (CSS variables — dark/light values live in index.css)
 const COLOR = {
-  system:  '#8b8fa8',
-  command: '#00cfff',
-  output:  '#ccffd8',
-  header:  '#ffd700',
-  dim:     '#4a5568',
-  error:   '#ff5555',
+  system:  'var(--term-system)',
+  command: 'var(--term-command)',
+  output:  'var(--term-output)',
+  header:  'var(--term-header)',
+  dim:     'var(--term-dim)',
+  error:   'var(--term-error)',
 };
 
 /* ─────────────────────────────────────────────
@@ -58,6 +60,7 @@ function getResponse(cmd) {
         { text: "contact           - Get my contact information", type: 'output' },
         { text: "inquiry           - Submit a project inquiry", type: 'output' },
         { text: "sudo              - Something special", type: 'output' },
+        { text: "theme             - Switch light / dark mode", type: 'output' },
         { text: "clear             - Clear terminal", type: 'output' },
       ];
 
@@ -351,7 +354,7 @@ function StreamingLine({ line, onDone }) {
           </a>
         </>
       ) : text}
-      <span style={{ animation: 'term-blink 0.7s steps(1) infinite', color: '#00ff41' }}>█</span>
+      <span style={{ animation: 'term-blink 0.7s steps(1) infinite', color: 'var(--term-caret)' }}>█</span>
     </div>
   );
 }
@@ -369,6 +372,7 @@ export default function Terminal() {
   const [caretPos, setCaretPos]     = useState(0);
   const [inquiryState, setInquiryState] = useState({ active: false, step: 0, answers: {} });
   const { data: profile }           = useProfile();
+  const { theme, setTheme }         = useTheme();
 
   // Keep module-level cache in sync so getResponse() can access it
   useEffect(() => { _profile = profile; }, [profile]);
@@ -422,7 +426,7 @@ export default function Terminal() {
     }
   }, [processQueue]);
 
-  const VALID_COMMANDS = ['help', 'about', 'education', 'projects', 'skills', 'experience', 'certifications', 'contact', 'sudo', 'clear', 'inquiry'];
+  const VALID_COMMANDS = ['help', 'about', 'education', 'projects', 'skills', 'experience', 'certifications', 'contact', 'sudo', 'clear', 'inquiry', 'theme'];
 
   /* ── Handle submitted command ── */
   const handleCommand = async (e) => {
@@ -526,6 +530,27 @@ export default function Terminal() {
          { text: "  Feel free to ask me anything about Tharinda, or type 'help' for standard commands.", type: 'dim' }
        ]);
        return;
+    }
+
+    // Theme switch: `theme` shows the current one, `theme light|dark|toggle` changes it
+    if (cmd === 'theme' || cmd.startsWith('theme ')) {
+      const arg = cmd.slice('theme'.length).trim();
+      const usage = { text: "  Usage: theme light | theme dark | theme toggle", type: 'dim' };
+
+      if (!arg) {
+        stream([{ text: `  Current theme: ${theme}`, type: 'output' }, usage]);
+      } else if (!['light', 'dark', 'toggle'].includes(arg)) {
+        stream([{ text: `  Unknown theme '${arg}'.`, type: 'error' }, usage]);
+      } else {
+        const next = arg === 'toggle' ? (theme === 'light' ? 'dark' : 'light') : arg;
+        if (next === theme) {
+          stream([{ text: `  Theme is already ${next}.`, type: 'dim' }]);
+        } else {
+          setTheme(next);
+          stream([{ text: `  Theme set to ${next}.`, type: 'output' }]);
+        }
+      }
+      return;
     }
 
     // Handle inquiry start
@@ -660,10 +685,10 @@ export default function Terminal() {
       className="terminal-wrapper"
       onClick={() => inputRef.current?.focus()}
       style={{
-        border: '1px solid rgba(0,255,65,0.25)',
+        border: '1px solid var(--term-border)',
         borderRadius: '10px',
         overflow: 'hidden',
-        boxShadow: '0 0 30px rgba(0,255,65,0.15), 0 8px 32px rgba(0,0,0,0.6)',
+        boxShadow: 'var(--term-shadow)',
         height: '78vh',
         maxWidth: '850px',
         width: '100%',
@@ -675,12 +700,12 @@ export default function Terminal() {
     >
       {/* ── Title bar ── */}
       <div style={{
-        background: '#1a1b2e',
+        background: 'var(--term-titlebar)',
         padding: '10px 16px',
         display: 'flex',
         alignItems: 'center',
         gap: '12px',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        borderBottom: '1px solid var(--term-titlebar-divider)',
         flexShrink: 0,
       }}>
         <div style={{ display: 'flex', gap: '7px' }} aria-hidden="true">
@@ -689,12 +714,12 @@ export default function Terminal() {
           ))}
         </div>
         <div style={{
-          background: 'rgba(0,255,65,0.08)',
-          border: '1px solid rgba(0,255,65,0.2)',
+          background: 'var(--term-tab-bg)',
+          border: '1px solid var(--term-tab-border)',
           borderRadius: '6px 6px 0 0',
           padding: '4px 16px',
           fontSize: '0.72rem',
-          color: '#00ff41',
+          color: 'var(--term-tab-text)',
           letterSpacing: '0.05em',
         }}>
           tharinda@portfolio — PowerShell
@@ -709,7 +734,7 @@ export default function Terminal() {
         aria-atomic="false"
         style={{
           flex: 1,
-          background: '#0d0e1a',
+          background: 'var(--term-bg)',
           padding: '14px 20px',
           overflowY: 'auto',
           display: 'flex',
@@ -780,14 +805,14 @@ export default function Terminal() {
           display: 'flex',
           alignItems: 'center',
           padding: '10px 20px',
-          background: '#0d0e1a',
-          borderTop: '1px solid rgba(255,255,255,0.05)',
+          background: 'var(--term-bg)',
+          borderTop: '1px solid var(--term-input-divider)',
           flexShrink: 0,
           opacity: streaming ? 0.5 : 1,
           transition: 'opacity 0.2s',
         }}
       >
-        <span style={{ color: '#00cfff', marginRight: '8px', whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
+        <span style={{ color: 'var(--term-prompt)', marginRight: '8px', whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
           PS C:\Users\Tharinda\portfolio&gt;
         </span>
         <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
@@ -797,7 +822,7 @@ export default function Terminal() {
               position: 'absolute',
               left: 0,
               pointerEvents: 'none',
-              color: streaming ? 'transparent' : '#ffffff',
+              color: streaming ? 'transparent' : 'var(--term-input)',
               fontFamily: '"Space Mono", monospace',
               fontSize: '0.82rem',
               whiteSpace: 'pre',
@@ -808,8 +833,8 @@ export default function Terminal() {
             {input.slice(0, caretPos)}
             <span style={{ 
               display: 'inline-block',
-              background: streaming ? 'transparent' : '#00ff41',
-              color: streaming ? 'transparent' : '#0d0e1a',
+              background: streaming ? 'transparent' : 'var(--term-caret)',
+              color: streaming ? 'transparent' : 'var(--term-bg)',
               minWidth: '8px',
               animation: streaming ? 'none' : 'term-blink 1s steps(1) infinite'
             }}>

@@ -1,6 +1,6 @@
-import React, { useRef, useEffect, useMemo } from 'react';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
-import { Environment, Preload, useTexture, RoundedBox, Text, Image } from '@react-three/drei';
+import { Environment, Preload, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { useProfile } from '../hooks/useProfile';
 
@@ -105,8 +105,9 @@ function stepRope(nodes, prev, drag) {
 }
 
 // ─── Flat Ribbon Geometry (matches real lanyard strap shape) ─────────────────
-const RIBBON_W   = 0.55;   // wider ribbon for better visibility
+const RIBBON_W    = 0.8;   // wide webbing strap
 const RIBBON_SEGS = SEG_COUNT * 4;
+const STRAP_LEN   = SEG_COUNT * SEG_LEN;
 
 function buildRibbonGeo() {
   // Pre-allocate flat ribbon — (RIBBON_SEGS+1) * 2 vertices, both sides
@@ -119,7 +120,7 @@ function buildRibbonGeo() {
   // Fill with initial straight-down layout
   for (let i = 0; i <= RIBBON_SEGS; i++) {
     const t = i / RIBBON_SEGS;
-    const y = ANCHOR_Y - t * (SEG_COUNT * SEG_LEN);
+    const y = ANCHOR_Y - t * STRAP_LEN;
     const b = i * 2;
     positions[b*3]   = -RIBBON_W/2; positions[b*3+1] = y; positions[b*3+2] = 0;
     positions[b*3+3] =  RIBBON_W/2; positions[b*3+4] = y; positions[b*3+5] = 0;
@@ -158,95 +159,297 @@ function updateRibbonGeo(geo, curve) {
   geo.computeVertexNormals();
 }
 
-function useGradientTexture() {
-  return useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 1024;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#050510';
-    ctx.fillRect(0, 0, 512, 1024);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-    return tex;
-  }, []);
+// ─── Badge design ─────────────────────────────────────────────────────────────
+// Matte black card + black webbing strap with neon accents: brand word down the
+// card edge, B/W portrait with a rim glow, angled name panel, black clasp hardware.
+const BRAND      = 'portfolio';               // printed on the strap and down the card's left edge
+const ACCENT     = '#00ff41';
+const FONT       = '"Space Mono", monospace';
+const FONT_FACES = ['700 64px "Space Mono"', '400 64px "Space Mono"'];
+const CARD_W     = 2.8;
+const CARD_R     = 0.16;
+const CARD_DEPTH = 0.04;
+const HOLE_Y     = 1.82;                      // punched hole the clasp hooks through
+const HOLE_R     = 0.1;
+const HOOK_R     = 0.16;                      // hook loops through the hole and over the top edge
+const BAIL_Y     = CARD_OFFSET - 0.04;        // bar the strap end loops through
+const GROMMET_Y  = CARD_OFFSET + 0.2;
+const TEX_PX     = 1024 / CARD_W;             // card-face texture pixels per world unit
+const METAL      = { color: '#3a3d45', metalness: 0.85, roughness: 0.3 };  // gunmetal: reads on light and dark pages
+
+// Cheap deterministic noise in [0, 1) — keeps textures identical on every render
+const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
+
+// Rounded rectangle centred on (cx, cy), traced onto a THREE.Shape or THREE.Path
+function traceRoundedRect(path, cx, cy, w, h, r) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2;
+  path.moveTo(x0 + r, y0);
+  path.lineTo(x1 - r, y0); path.quadraticCurveTo(x1, y0, x1, y0 + r);
+  path.lineTo(x1, y1 - r); path.quadraticCurveTo(x1, y1, x1 - r, y1);
+  path.lineTo(x0 + r, y1); path.quadraticCurveTo(x0, y1, x0, y1 - r);
+  path.lineTo(x0, y0 + r); path.quadraticCurveTo(x0, y0, x0 + r, y0);
+  return path;
 }
 
+function buildCardGeo() {
+  const shape = traceRoundedRect(new THREE.Shape(), 0, 0, CARD_W, CARD_H, CARD_R);
+  shape.holes.push(new THREE.Path().absarc(0, HOLE_Y, HOLE_R, 0, Math.PI * 2, true));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: CARD_DEPTH, bevelEnabled: false, curveSegments: 16 });
+  geo.translate(0, 0, -CARD_DEPTH / 2);
+  return geo;
+}
+
+// Flat rectangular bar the strap end loops through
+function buildBailGeo() {
+  const w = RIBBON_W / 2 + 0.06, h = 0.09, c = 0.04;
+  const pts = [
+    [-w, -h + c], [-w + c, -h], [w - c, -h], [w, -h + c],
+    [w, h - c], [w - c, h], [-w + c, h], [-w, h - c],
+  ].map(([x, y]) => new THREE.Vector3(x, y, 0));
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'centripetal'), 64, 0.024, 8, true);
+}
+
+// Canvas text can't wait for CSS web fonts on its own — re-render once Space Mono is loaded
+function useFontsReady() {
+  const [ready, setReady] = useState(() => FONT_FACES.every((f) => document.fonts.check(f)));
+  useEffect(() => {
+    if (ready) return;
+    let alive = true;
+    Promise.all(FONT_FACES.map((f) => document.fonts.load(f)))
+      .then(() => { if (alive) setReady(true); })
+      .catch(() => { /* font unavailable — keep the monospace fallback */ });
+    return () => { alive = false; };
+  }, [ready]);
+  return ready;
+}
+
+// Printed card face. Everything is baked into one texture, so it is redrawn
+// when the profile text changes or the web font finishes loading.
+function useCardFaceTexture(photo, name, title, fontsReady) {
+  const tex = useMemo(() => {
+    const W = 1024, H = 1536;
+    const family = fontsReady ? FONT : 'monospace';
+    const px = (x) => (x + CARD_W / 2) * TEX_PX;   // world x → canvas x
+    const py = (y) => (CARD_H / 2 - y) * TEX_PX;   // world y → canvas y
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+
+    // Rounded card outline with the punched hole left transparent (cut by alphaTest)
+    ctx.beginPath();
+    ctx.roundRect(0, 0, W, H, CARD_R * TEX_PX);
+    ctx.moveTo(W / 2 + HOLE_R * TEX_PX, py(HOLE_Y));
+    ctx.arc(W / 2, py(HOLE_Y), HOLE_R * TEX_PX, 0, Math.PI * 2);
+    ctx.clip('evenodd');
+
+    // Near-black base with a faint lift behind the portrait
+    ctx.fillStyle = '#07070b';
+    ctx.fillRect(0, 0, W, H);
+    const lift = ctx.createRadialGradient(px(0.4), py(0.4), 0, px(0.4), py(0.4), W * 0.8);
+    lift.addColorStop(0, 'rgba(255,255,255,0.07)');
+    lift.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = lift;
+    ctx.fillRect(0, 0, W, H);
+
+    // Brand word running up the left edge, bleeding off both ends
+    ctx.save();
+    ctx.translate(215, H + 70);
+    ctx.rotate(-Math.PI / 2);
+    ctx.font = `700 330px ${family}`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = ACCENT;
+    ctx.fillText(BRAND, 0, 0);
+    ctx.restore();
+
+    // Portrait: B/W cut-out faded out at the bottom, with a neon rim light behind it
+    const size = Math.round(3.0 * TEX_PX);
+    const portrait = document.createElement('canvas');
+    portrait.width = portrait.height = size;
+    const pctx = portrait.getContext('2d');
+    pctx.drawImage(photo, 0, 0, size, size);
+    const fade = pctx.createLinearGradient(0, 0, 0, size);
+    fade.addColorStop(0.72, 'rgba(0,0,0,1)');
+    fade.addColorStop(0.98, 'rgba(0,0,0,0)');
+    pctx.globalCompositeOperation = 'destination-in';
+    pctx.fillStyle = fade;
+    pctx.fillRect(0, 0, size, size);
+
+    const rim = document.createElement('canvas');
+    rim.width = rim.height = size;
+    const rctx = rim.getContext('2d');
+    rctx.drawImage(portrait, 0, 0);
+    rctx.globalCompositeOperation = 'source-in';
+    rctx.fillStyle = ACCENT;
+    rctx.fillRect(0, 0, size, size);
+
+    const photoX = px(0.35) - size / 2, photoY = py(1.25);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,255,65,0.6)';
+    ctx.shadowBlur = 48;
+    ctx.drawImage(rim, photoX - 6, photoY - 6, size + 12, size + 12);
+    ctx.restore();
+    ctx.drawImage(portrait, photoX, photoY);
+
+    // Angled panel for the name block, edged with a thin neon rule
+    const ax = px(-0.6), bx = px(0.35), by = py(-0.85);
+    ctx.beginPath();
+    ctx.moveTo(ax, H);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(W, by);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fillStyle = '#07070b';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ax, H);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(W, by);
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Name + role, right-aligned inside the panel and stacked up from the bottom
+    const [first = '', ...others] = String(name ?? '').trim().split(/\s+/);
+    const last = others.join(' ');
+    const words = String(title ?? '').trim().split(/\s+/);
+    const roleTop = words.slice(0, -1).join(' ').toUpperCase();
+    const roleBottom = (words[words.length - 1] ?? '').toUpperCase();
+
+    const right = px(1.22);
+    const maxW = right - px(0.05);
+    // Largest size ≤ base at which every line fits within maxW
+    const fitSize = (lines, weight, base) => {
+      ctx.font = `${weight} ${base}px ${family}`;
+      const widest = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
+      return Math.floor(Math.min(base, (base * maxW) / widest));
+    };
+    const nameSize   = fitSize([first, last], 700, 84);
+    const topSize    = fitSize([roleTop], 400, 34);
+    const bottomSize = fitSize([roleBottom], 700, 54);
+
+    const bottomY = py(-1.86);
+    const topY    = bottomY - bottomSize * 1.15;
+    const ruleY   = topY - topSize * 1.3;
+    const lastY   = ruleY - 24;
+    const firstY  = lastY - nameSize * 1.05;
+
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `700 ${nameSize}px ${family}`;
+    const nameW = Math.max(ctx.measureText(first).width, ctx.measureText(last).width);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(first, right, firstY);
+    ctx.fillStyle = ACCENT;
+    ctx.fillText(last, right, lastY);
+    ctx.fillRect(right - nameW, ruleY, nameW, 4);
+
+    ctx.font = `400 ${topSize}px ${family}`;
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fillText(roleTop, right, topY);
+    ctx.font = `700 ${bottomSize}px ${family}`;
+    ctx.fillStyle = ACCENT;
+    ctx.fillText(roleBottom, right, bottomY);
+
+    // Thin neon edge so the black card still has an outline on the dark page
+    ctx.beginPath();
+    ctx.roundRect(0, 0, W, H, CARD_R * TEX_PX);
+    ctx.strokeStyle = 'rgba(0,255,65,0.35)';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }, [photo, name, title, fontsReady]);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return tex;
+}
+
+// Lanyard strap: black webbing with the brand word printed large along it
+function useStrapTexture(fontsReady) {
+  const tex = useMemo(() => {
+    // One tile = strap width × 8 widths of length, so glyphs keep their proportions
+    const W = 256, H = 2048;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#0a0a0e';
+    ctx.fillRect(0, 0, W, H);
+    // Stitched hems along both edges
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fillRect(8, 0, 4, H);
+    ctx.fillRect(W - 12, 0, 4, H);
+
+    // Text runs top → bottom with letter tops facing the strap's right edge
+    ctx.translate(W / 2, 40);
+    ctx.rotate(Math.PI / 2);
+    ctx.font = `700 230px ${fontsReady ? FONT : 'monospace'}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ACCENT;
+    ctx.fillText(BRAND, 0, 0);
+
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.flipY = false;   // v = 0 at the anchor, so the print starts at the top of the tile
+    t.repeat.set(1, STRAP_LEN / (RIBBON_W * (H / W)));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }, [fontsReady]);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return tex;
+}
+
+// Woven webbing bump map
 function useFabricTexture() {
-  return useMemo(() => {
+  const tex = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
-    
+
     // Baseline mid-grey
     ctx.fillStyle = '#888';
     ctx.fillRect(0, 0, 128, 128);
-    
-    // Create strong horizontal woven ribs (typical lanyard strap style)
-    for(let y = 0; y < 128; y += 4) {
+
+    // Horizontal woven ribs (typical lanyard strap style)
+    for (let y = 0; y < 128; y += 4) {
       // Highlight edge of the weave
-      ctx.fillStyle = `rgba(255,255,255, ${0.1 + Math.random()*0.1})`; 
+      ctx.fillStyle = `rgba(255,255,255, ${0.1 + hash(y) * 0.1})`;
       ctx.fillRect(0, y, 128, 2);
       // Shadow valley of the weave
-      ctx.fillStyle = `rgba(0,0,0, ${0.3 + Math.random()*0.2})`; 
-      ctx.fillRect(0, y+2, 128, 2);
+      ctx.fillStyle = `rgba(0,0,0, ${0.3 + hash(y + 0.5) * 0.2})`;
+      ctx.fillRect(0, y + 2, 128, 2);
     }
 
-    // Add subtle vertical binding threads
-    for(let x = 0; x < 128; x += 8) {
-       ctx.fillStyle = `rgba(0,0,0, 0.15)`;
-       ctx.fillRect(x, 0, 2, 128);
+    // Subtle vertical binding threads
+    for (let x = 0; x < 128; x += 8) {
+      ctx.fillStyle = 'rgba(0,0,0, 0.15)';
+      ctx.fillRect(x, 0, 2, 128);
     }
-    
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 25); // Scale repetition tightly along the strap
-    tex.needsUpdate = true;
-    return tex;
+
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1, 25); // Scale repetition tightly along the strap
+    return t;
   }, []);
-}
-
-function useLanyardTexture(profile) {
-  return useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = 512; 
-    c.height = 2048; // long strip for repeating along strap
-    const ctx = c.getContext('2d');
-    
-    // Base color of the strap (Deep thematic navy/blue)
-    ctx.fillStyle = '#0b1a2e';
-    ctx.fillRect(0, 0, 512, 2048);
-    
-    // Draw text
-    ctx.fillStyle = '#ffffff'; // White text
-    ctx.font = 'bold 130px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    
-    ctx.translate(256, 1024);
-    ctx.rotate(Math.PI / 2); // Rotate text to run vertically
-    
-    const name = 'Tharinda';
-    // String length covers the entire 2048px span safely
-    ctx.fillText(`${name}   •   ${name}   •   ${name}   •   ${name}`, 0, 0);
-    
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 4); // Repeat vertically 4 times down the strap
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true; // CRITICAL: Forces ThreeJS to upload the text to the GPU!
-    return tex;
-  }, [profile]);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return tex;
 }
 
 // ─── Badge ────────────────────────────────────────────────────────────────────
 function Badge() {
   const { data: profile } = useProfile();
-  const gradient = useGradientTexture();
-  const fabricTex = useFabricTexture();
-  const lanyardTex = useLanyardTexture(profile);
+  const fontsReady = useFontsReady();
+  const photo      = useTexture(`${import.meta.env.BASE_URL}2.png`);
+  const faceTex    = useCardFaceTexture(photo.image, profile?.name, profile?.title, fontsReady);
+  const strapTex   = useStrapTexture(fontsReady);
+  const fabricTex  = useFabricTexture();
+  const cardGeo    = useMemo(() => buildCardGeo(), []);
+  const bailGeo    = useMemo(() => buildBailGeo(), []);
 
   // Physics nodes
   const pos         = useRef(initNodes());
@@ -375,130 +578,58 @@ function Badge() {
         <meshStandardMaterial color="#777" metalness={0.95} roughness={0.15} />
       </mesh>
 
-      {/* Flat fabric lanyard ribbon — geometry mutated each frame to bend */}
+      {/* Black webbing strap — geometry mutated each frame to bend */}
       <mesh ref={strapMeshRef}>
         <primitive object={strapGeo} attach="geometry" />
-        <meshPhysicalMaterial 
-          map={lanyardTex}
-          roughness={0.8}        // Reduced roughness slightly to let text pop
+        <meshPhysicalMaterial
+          map={strapTex}
+          roughness={0.85}
           bumpMap={fabricTex}
-          bumpScale={0.01}       // Normalized bump map to prevent shadows destroying the text
-          sheen={0.4}
+          bumpScale={0.012}      // keep the weave subtle so it doesn't swallow the print
+          sheen={0.08}
           sheenColor="#ffffff"
-          sheenRoughness={0.8}
-          side={THREE.DoubleSide} 
+          sheenRoughness={0.9}
+          side={THREE.DoubleSide}
+          toneMapped={false}     // keep the webbing black and the print neon
         />
       </mesh>
 
-
-      {/* ID Card — positioned + rotated from physics each frame */}
+      {/* Badge — positioned + rotated from physics each frame */}
       <group
         ref={cardRef}
         onPointerDown={onPointerDown}
         onPointerEnter={() => { document.body.style.cursor = 'grab'; }}
         onPointerLeave={() => { if (!dragging.current) document.body.style.cursor = 'auto'; }}
       >
-        <RoundedBox args={[2.8, CARD_H, 0.1]} radius={0.15} smoothness={4}>
-          <meshStandardMaterial map={gradient} roughness={0.4} metalness={0.2} />
-        </RoundedBox>
-
-        {/* ── D-ring clip — moves with the card (child of cardRef) ── */}
-        <group position={[0, 2.50, 0]}>
-          {/* Metal clamp securely holding the ribbon end looped through the D-ring */}
-          <mesh position={[0, 0.24, 0.01]}>
-            <boxGeometry args={[0.58, 0.14, 0.08]} />
-            <meshStandardMaterial color="#444" metalness={0.9} roughness={0.2} />
-          </mesh>
-          {/* Oval D-ring facing camera */}
-          <mesh scale={[0.75, 1.0, 0.35]} position={[0, 0, 0]}>
-            <torusGeometry args={[0.18, 0.045, 12, 32]} />
-            <meshStandardMaterial color="#3a3a3a" metalness={0.92} roughness={0.18} />
-          </mesh>
-          {/* Vinyl / Leather Tab Loop securely overlapping D-ring */}
-          <RoundedBox args={[0.34, 0.3, 0.04]} radius={0.02} smoothness={4} position={[0, -0.25, 0]}>
-            <meshStandardMaterial 
-               color="#1a1a1a"    // Dark charcoal vinyl/leather look
-               roughness={0.85} 
-               metalness={0.1}
-            />
-          </RoundedBox>
-          {/* Metal Snap Button Rivet */}
-          <group position={[0, -0.25, 0.02]} rotation={[Math.PI / 2, 0, 0]}>
-            <mesh position={[0, 0, 0]}>
-              <cylinderGeometry args={[0.055, 0.055, 0.015, 32]} />
-              <meshStandardMaterial color="#d1d5db" metalness={0.95} roughness={0.15} />
-            </mesh>
-            <mesh position={[0, -0.005, 0]}> /* Inner indent for standard snap button */
-              <cylinderGeometry args={[0.035, 0.035, 0.015, 32]} />
-              <meshStandardMaterial color="#9ca3af" metalness={0.95} roughness={0.3} />
-            </mesh>
-          </group>
-        </group>
-
-        {/* FRONT */}
-        
-        {/* Top Left Logo (tw image) */}
-        <Image 
-          url={`${import.meta.env.BASE_URL}tw.png`} 
-          position={[-1, 1.75, 0.06]} 
-          scale={[0.3, 0.2]} 
-          transparent={true}
-        />
-
-        {/* Profile Photo - PNG with transparent background */}
-        <Image 
-          url={`${import.meta.env.BASE_URL}2.png`} 
-          position={[0, 0.65, 0.06]} 
-          scale={[2, 2]} 
-          transparent={true}
-          radius={0.05} // slight rounded corners if supported
-        />
-
-        {/* Centered User Info */}
-        <Text position={[0, -0.55, 0.06]} fontSize={0.15} color="#fff" fontWeight={700} anchorX="center" anchorY="middle" letterSpacing={0.01}>
-          {profile?.name ?? 'Tharinda Wickramasinghe'}
-        </Text>
-        <Text position={[0, -0.75, 0.06]} fontSize={0.1} color="#e2e8f0" anchorX="center" anchorY="middle" letterSpacing={0.02}>
-          {profile?.title ?? 'Full Stack & Java Developer'}
-        </Text>
-        <Text position={[0, -0.90, 0.06]} fontSize={0.08} color="#94a3b8" anchorX="center" anchorY="middle" letterSpacing={0.01}>
-          Ratnapura, Sri Lanka
-        </Text>
-
-        {/* Divider Line */}
-        <mesh position={[0, -1.10, 0.06]}>
-          <planeGeometry args={[2.5, 0.004]} />
-          <meshBasicMaterial color="#fff" transparent opacity={0.15} />
+        {/* ── Clasp: strap grommet → bail bar → swivel → lobster body → hook through the card hole ── */}
+        <mesh position={[0, GROMMET_Y, 0.012]}>
+          <torusGeometry args={[0.07, 0.022, 12, 32]} />
+          <meshStandardMaterial {...METAL} />
+        </mesh>
+        <mesh position={[0, BAIL_Y, 0]} geometry={bailGeo}>
+          <meshStandardMaterial {...METAL} />
+        </mesh>
+        <mesh position={[0, 2.52, 0]}>
+          <cylinderGeometry args={[0.04, 0.04, 0.1, 20]} />
+          <meshStandardMaterial {...METAL} />
+        </mesh>
+        <mesh position={[0, 2.3, 0]}>
+          <capsuleGeometry args={[0.05, 0.22, 6, 16]} />
+          <meshStandardMaterial {...METAL} />
+        </mesh>
+        <mesh position={[0, HOLE_Y + HOOK_R, 0]} rotation={[0, Math.PI / 2, 0]}>
+          <torusGeometry args={[HOOK_R, 0.026, 12, 40]} />
+          <meshStandardMaterial {...METAL} />
         </mesh>
 
-        {/* 2-Column Details Grid */}
-        {/* ROW 1 Labels */}
-        <Text position={[-1.25, -1.25, 0.06]} fontSize={0.1} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05} fontWeight={600}>
-          EMAIL
-        </Text>
-
-        {/* ROW 1 Values */}
-        <Text position={[-1.25, -1.40, 0.06]} fontSize={0.12} color="#e2e8f0" anchorX="left" anchorY="middle">
-          {profile?.email ?? 'tharindapamindu@gmail.com'}
-        </Text>
-
-        {/* ROW 2 Labels */}
-        <Text position={[-1.25, -1.65, 0.06]} fontSize={0.08} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05} fontWeight={600}>
-          PHONE
-        </Text>
-        <Text position={[0.2, -1.65, 0.06]} fontSize={0.08} color="#94a3b8" anchorX="left" anchorY="middle" letterSpacing={0.05} fontWeight={600}>
-          STATUS
-        </Text>
-
-        {/* ROW 2 Values */}
-        <Text position={[-1.25, -1.80, 0.06]} fontSize={0.1} color="#e2e8f0" anchorX="left" anchorY="middle">
-          {profile?.phone ?? '+94 70 116 9524'}
-        </Text>
-        <Text position={[0.2, -1.80, 0.06]} fontSize={0.1} color="#10b981" anchorX="left" anchorY="middle" fontWeight={700}>
-          ACTIVE
-        </Text>
-
-
+        {/* ── Card body + printed face (unlit and not tone-mapped, so the print keeps its exact colours) ── */}
+        <mesh geometry={cardGeo}>
+          <meshStandardMaterial color="#07070b" roughness={0.55} metalness={0.15} />
+        </mesh>
+        <mesh position={[0, 0, CARD_DEPTH / 2 + 0.002]}>
+          <planeGeometry args={[CARD_W, CARD_H]} />
+          <meshBasicMaterial map={faceTex} alphaTest={0.5} toneMapped={false} />
+        </mesh>
       </group>
     </group>
   );
