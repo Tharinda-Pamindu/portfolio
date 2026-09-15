@@ -8,9 +8,6 @@ import { auth } from '../firebase';
 import { useFirestore } from '../hooks/useFirestore';
 import './AdminPage.css';
 
-// ── Config ──
-const ADMIN_EMAIL = 'tharindapamindu@gmail.com';
-
 const SECTIONS = [
   { key: 'profile',        label: '⚙ Profile',        type: 'single', collection: 'profile', docId: 'main' },
   { key: 'about',          label: '📝 About',          type: 'single', collection: 'profile', docId: 'about' },
@@ -414,13 +411,7 @@ function LoginForm({ showToast }) {
     setError('');
 
     try {
-      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      if (cred.user.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
-        await signOut(auth);
-        setError('Access denied. You are not an authorized admin.');
-        setLoading(false);
-        return;
-      }
+      await signInWithEmailAndPassword(auth, email.trim(), password);
       showToast('Login successful!', 'success');
     } catch (err) {
       const messages = {
