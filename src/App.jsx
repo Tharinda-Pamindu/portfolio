@@ -61,7 +61,8 @@ function App() {
           <main id="main-content" className="pane-left" aria-label="3D ID card">
             <div style={{ position: 'absolute', width: '100%', height: '100%' }}>
               <Suspense fallback={null}>
-                <Card3D />
+                {/* `ready` starts the intro drop once the preloader has finished */}
+                <Card3D started={ready} />
               </Suspense>
             </div>
           </main>

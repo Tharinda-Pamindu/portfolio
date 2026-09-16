@@ -43,6 +43,7 @@
   --term-header: #ffd700;
   --term-dim: #4a5568;
   --term-error: #ff5555;
+  --term-text-thin: 0.45px;   /* see .terminal-wrapper below */
 
   /* Preloader */
   --preloader-logo-glow: 0 0 18px rgba(0, 255, 65, 0.8);
@@ -96,6 +97,7 @@
   --term-header: #a16207;
   --term-dim: #6b7280;
   --term-error: #dc2626;
+  --term-text-thin: 0;
 
   --preloader-logo-glow: 0 0 18px rgba(10, 143, 60, 0.35);
   --preloader-bracket: rgba(10, 143, 60, 0.45);
@@ -179,6 +181,22 @@ body {
 .header .featured {
   font-size: 0.9rem;
   color: var(--muted-2);
+}
+
+/* Light text on a dark background renders visibly heavier than dark text on a light one
+   (antialiasing gamma), which made the dark terminal look bolder at the same font-weight.
+   A hairline stroke in the background colour thins dark-mode glyphs back to match light mode.
+
+   The stroke is written in CSS px but eats into glyphs in DEVICE px, so it over-thins on
+   scaled displays (measured vs light: -11.6% at 1x, but -17.6% at 1.25x, -26.8% at 1.5x and
+   -33.3% at 2x). Scale it down with resolution so every display lands near -10%, which is
+   what actually reads as equal. Light mode keeps 0: `:root[data-theme="light"]` outranks `:root`. */
+@media (min-resolution: 1.25dppx) { :root { --term-text-thin: 0.36px; } }
+@media (min-resolution: 1.5dppx)  { :root { --term-text-thin: 0.3px; } }
+@media (min-resolution: 2dppx)    { :root { --term-text-thin: 0.22px; } }
+
+.terminal-wrapper {
+  -webkit-text-stroke: var(--term-text-thin) var(--term-bg);
 }
 
 /* Footer styling */
