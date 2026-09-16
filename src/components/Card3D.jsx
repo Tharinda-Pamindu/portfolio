@@ -308,7 +308,10 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     const portrait = document.createElement('canvas');
     portrait.width = pw; portrait.height = ph;
     const pctx = portrait.getContext('2d');
+    // B/W like the reference — only the rim light carries colour
+    pctx.filter = 'grayscale(1) contrast(1.08) brightness(0.95)';
     pctx.drawImage(photo, 0, 0, pw, ph);
+    pctx.filter = 'none';
     const fade = pctx.createLinearGradient(0, 0, 0, ph);
     fade.addColorStop(0.72, 'rgba(0,0,0,1)');
     fade.addColorStop(0.98, 'rgba(0,0,0,0)');
@@ -324,12 +327,10 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     rctx.fillStyle = ACCENT;
     rctx.fillRect(0, 0, pw, ph);
 
+    // A crisp rim light: the silhouette peeking out a few px behind the portrait.
+    // (The reference has a thin hard edge, not a blurry glow.)
     const photoX = px(PHOTO_X) - pw / 2, photoY = py(PHOTO_TOP);
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,255,65,0.6)';
-    ctx.shadowBlur = 48;
-    ctx.drawImage(rim, photoX - 5, photoY - 5, pw + 10, ph + 10);
-    ctx.restore();
+    ctx.drawImage(rim, photoX - 3, photoY - 3, pw + 6, ph + 6);
     ctx.drawImage(portrait, photoX, photoY);
 
     // Angled panel for the name block, edged with a thin neon rule
@@ -392,11 +393,12 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     ctx.fillStyle = ACCENT;
     ctx.fillText(roleBottom, right, bottomY);
 
-    // Thin neon edge so the black card still has an outline on the dark page
+    // The reference card has no outline (it's shot on white). Keep a faint neutral edge so the
+    // silhouette still reads against the dark page — invisible in light mode, subtle in dark.
     ctx.beginPath();
     ctx.roundRect(0, 0, W, H, cornerR);
-    ctx.strokeStyle = 'rgba(0,255,65,0.35)';
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 4;
     ctx.stroke();
 
     const t = new THREE.CanvasTexture(c);
