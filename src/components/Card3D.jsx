@@ -1,20 +1,17 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
-import { Preload, RoundedBox, useTexture } from '@react-three/drei';
+import { PerspectiveCamera, Preload, RoundedBox, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { useProfile } from '../hooks/useProfile';
 
 // Camera sits closer with a wider FOV than a "flat" 40° setup, so the card shows real perspective.
 // Distances keep the same framing as before (visible height ∝ z · tan(fov/2)).
+// Declared rather than mutated: a drei camera with `makeDefault` replaces the Canvas default, so
+// there is no reaching into the three.js camera object from an effect to move it.
 function ResponsiveCamera() {
-  const { camera, size } = useThree();
-  useEffect(() => {
-    if (size.width < 480)      camera.position.z = 5.85;
-    else if (size.width < 768) camera.position.z = 6.1;
-    else                        camera.position.z = 6.25;
-    camera.updateProjectionMatrix();
-  }, [size.width, camera]);
-  return null;
+  const width = useThree((state) => state.size.width);
+  const z = width < 480 ? 5.85 : width < 768 ? 6.1 : 6.25;
+  return <PerspectiveCamera makeDefault position={[0, 0, z]} fov={50} />;
 }
 
 // ─── Physics constants ────────────────────────────────────────────────────────
@@ -594,7 +591,7 @@ function useFabricTexture() {
 function Badge({ started }) {
   const { data: profile } = useProfile();
   const fontsReady = useFontsReady();
-  const photo      = useTexture(`${import.meta.env.BASE_URL}tharinda.png`);
+  const photo      = useTexture(`${import.meta.env.BASE_URL}tharinda.webp`);
   const faceTex    = useCardFaceTexture(photo.image, profile?.name, profile?.title, fontsReady);
   const strapTex   = useStrapTexture(fontsReady);
   const fabricTex  = useFabricTexture();

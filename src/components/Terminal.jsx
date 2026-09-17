@@ -63,16 +63,14 @@ function getResponse(cmd) {
 
     case 'about': {
       const aboutText = _profile?.about?.me || _profile?.about?.description || _profile?.about?.text;
-      
-      if (!aboutText || typeof aboutText !== 'string') {
-        // Fallback if no specific about document exists
-        return [
-          { text: `  Name    : ${_profile?.name     ?? 'Tharinda Wickramasinghe'}`, type: 'output' },
-          { text: `  Role    : ${_profile?.title    ?? 'Full-stack Developer and AI/ML Engineer'}`, type: 'output' },
-          { text: `  Location: ${_profile?.location ?? 'Ratnapura, Sri Lanka'}`, type: 'output' },
-          { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive web experiences & applications'}`, type: 'output' },
-        ];
-      }
+
+      // Shown whenever Firestore gives us nothing usable — the fetch failed, the doc is missing, or
+      // the text parses to no lines at all. `useProfile` swallows its own errors and leaves DEFAULTS
+      // in place, so "no about text" is the only signal we get that the data layer is down.
+      // This was referenced twice below but never defined, so those paths threw a ReferenceError.
+      const fallback = [{ text: "  Now I'm sleeping", type: 'dim' }];
+
+      if (!aboutText || typeof aboutText !== 'string') return fallback;
 
       // Smart Parsing: Convert "{+}" into newline bullet points
       try {
@@ -303,13 +301,17 @@ function getResponse(cmd) {
 function StreamingLine({ line, onDone }) {
   const [text, setText] = useState('');
   const idxRef = useRef(0);
+  // Kept in a ref so the typing effect below never restarts just because the parent passed a new
+  // `onDone` identity. Assigned in an effect, not during render — writing a ref while rendering is
+  // what React's rules of hooks forbid.
   const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
+  useEffect(() => { onDoneRef.current = onDone; }, [onDone]);
 
+  // No reset of `text`/`idxRef` here: the render site keys this component on `history.length`,
+  // which grows by one for every line that finishes, so a new line always gets a fresh mount and
+  // therefore fresh state. If that key ever stops changing per line, this effect has to reset both.
   useEffect(() => {
     let cancelled = false;
-    idxRef.current = 0;
-    setText('');
     const CHAR_DELAY = 18;
 
     const tick = () => {
@@ -586,29 +588,35 @@ export default function Terminal() {
       return;
     }
 
+    // Same cap the server enforces (api/chat.js MAX_PROMPT) — fail here rather than round-trip
+    if (trimmedQ.length > 500) {
+      stream([
+        { text: "  That question is too long — keep it under 500 characters.", type: 'error' },
+      ]);
+      return;
+    }
+
     const thinkingId = Date.now();
     setHistory(prev => [...prev, { id: thinkingId, text: "  Thinking...", type: 'system' }]);
 
     try {
-      const contextObj = {
-        name: _profile?.name,
-        title: _profile?.title,
-        about: _profile?.about?.me || _profile?.about?.description || _profile?.about?.text,
-        email: _profile?.email || _profile?.['Email (work)'],
-        skills: _profile?.skills?.map(s => `${s.category}: ${s.items}`).join(' | '),
-        projects: _profile?.projects?.map(p => `${p.name} (${p.technologies || p.stack})`).join(', ')
-      };
-
+      // Only the question goes over the wire. The profile context is built server-side in
+      // api/chat.js — sending it from here let anyone spoof "facts" about Tharinda.
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: question, context: JSON.stringify(contextObj) })
+        body: JSON.stringify({ prompt: question })
       });
-      
+
       const data = await res.json();
       setHistory(prev => prev.filter(line => line.id !== thinkingId));
-       
-      if (data.error) {
+
+      if (res.status === 429) {
+          stream([
+            { text: "  Slow down — too many questions at once.", type: 'error' },
+            { text: "  Give it a minute, or type 'help' for commands that need no AI.", type: 'dim' },
+          ]);
+      } else if (data.error) {
           stream([
             { text: "  Sorry, I couldn't process your request right now.", type: 'error' },
             { text: "  Please try again in a moment, or type 'help' for available commands.", type: 'dim' },
@@ -618,6 +626,7 @@ export default function Terminal() {
           stream(lines);
       }
     } catch (err) {
+      console.error('AI request failed:', err);
       setHistory(prev => prev.filter(line => line.id !== thinkingId));
       stream([
         { text: "  Oops! Something went wrong on my end.", type: 'error' },
