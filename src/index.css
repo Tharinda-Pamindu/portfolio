@@ -31,16 +31,18 @@
   --scrollbar-thumb-border: rgba(0, 255, 65, 0.4);
   --scrollbar-thumb-hover: rgba(0, 255, 65, 0.5);
 
-  /* Terminal */
-  --term-border: rgba(0, 255, 65, 0.25);
-  --term-shadow: 0 0 30px rgba(0, 255, 65, 0.15), 0 8px 32px rgba(0, 0, 0, 0.6);
-  --term-titlebar: #1a1b2e;
+  /* Terminal — the chrome shares the 3D badge's palette so the two panes read as one object:
+     CARD_BG / CARD_BODY / CARD_EDGE in src/components/Card3D.jsx. Keep them in step. The neon
+     halo is gone for the same reason the card has none; the green stays in the text. */
+  --term-border: rgba(255, 255, 255, 0.28);
+  --term-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 32px rgba(0, 0, 0, 0.6);
+  --term-titlebar: #16161d;
   --term-titlebar-divider: rgba(255, 255, 255, 0.06);
   --term-input-divider: rgba(255, 255, 255, 0.05);
   --term-tab-bg: rgba(0, 255, 65, 0.08);
   --term-tab-border: rgba(0, 255, 65, 0.2);
   --term-tab-text: #00ff41;
-  --term-bg: #0d0e1a;
+  --term-bg: #0e0e14;        /* = CARD_BG on the badge */
   --term-prompt: #00cfff;
   --term-input: #ffffff;
   --term-caret: #00ff41;
@@ -85,8 +87,9 @@
   --scrollbar-thumb-border: rgba(10, 143, 60, 0.4);
   --scrollbar-thumb-hover: rgba(10, 143, 60, 0.45);
 
-  --term-border: rgba(10, 143, 60, 0.3);
-  --term-shadow: 0 0 30px rgba(10, 143, 60, 0.1), 0 8px 32px rgba(15, 23, 42, 0.12);
+  /* Same neutral chrome in light mode — no green halo, just the edge and the drop shadow */
+  --term-border: rgba(15, 23, 42, 0.18);
+  --term-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 32px rgba(15, 23, 42, 0.12);
   --term-titlebar: #e2e5eb;
   --term-titlebar-divider: rgba(15, 23, 42, 0.08);
   --term-input-divider: rgba(15, 23, 42, 0.07);

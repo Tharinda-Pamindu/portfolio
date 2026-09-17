@@ -683,7 +683,7 @@ export default function Terminal() {
       onClick={() => inputRef.current?.focus()}
       style={{
         border: '1px solid var(--term-border)',
-        borderRadius: '10px',
+        borderRadius: '16px',   // matches the badge's corner radius at its rendered size
         overflow: 'hidden',
         boxShadow: 'var(--term-shadow)',
         height: '78vh',
