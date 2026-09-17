@@ -63,16 +63,14 @@ function getResponse(cmd) {
 
     case 'about': {
       const aboutText = _profile?.about?.me || _profile?.about?.description || _profile?.about?.text;
-      
-      if (!aboutText || typeof aboutText !== 'string') {
-        // Fallback if no specific about document exists
-        return [
-          { text: `  Name    : ${_profile?.name     ?? 'Tharinda Wickramasinghe'}`, type: 'output' },
-          { text: `  Role    : ${_profile?.title    ?? 'Full-stack Developer and AI/ML Engineer'}`, type: 'output' },
-          { text: `  Location: ${_profile?.location ?? 'Ratnapura, Sri Lanka'}`, type: 'output' },
-          { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive web experiences & applications'}`, type: 'output' },
-        ];
-      }
+
+      // Shown whenever Firestore gives us nothing usable — the fetch failed, the doc is missing, or
+      // the text parses to no lines at all. `useProfile` swallows its own errors and leaves DEFAULTS
+      // in place, so "no about text" is the only signal we get that the data layer is down.
+      // This was referenced twice below but never defined, so those paths threw a ReferenceError.
+      const fallback = [{ text: "  Now I'm sleeping", type: 'dim' }];
+
+      if (!aboutText || typeof aboutText !== 'string') return fallback;
 
       // Smart Parsing: Convert "{+}" into newline bullet points
       try {
