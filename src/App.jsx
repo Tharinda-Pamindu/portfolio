@@ -53,7 +53,7 @@ function App() {
         <header className="header" role="banner" aria-label="Site header">
           <div>
             <h1>{profile?.name ?? 'Tharinda Wickramasinghe'}</h1>
-            <p>{profile?.title ?? 'Software Developer'}</p>
+            <p>{profile?.title ?? 'Full-stack Developer and AI/ML Engineer'}</p>
           </div>
         </header>
 
@@ -61,7 +61,8 @@ function App() {
           <main id="main-content" className="pane-left" aria-label="3D ID card">
             <div style={{ position: 'absolute', width: '100%', height: '100%' }}>
               <Suspense fallback={null}>
-                <Card3D />
+                {/* `ready` starts the intro drop once the preloader has finished */}
+                <Card3D started={ready} />
               </Suspense>
             </div>
           </main>
@@ -72,7 +73,7 @@ function App() {
         </aside>
 
         <footer className="footer">
-          <p>tharinda@portfolio:~$</p>
+          <p>Copyright (C) Tharinda Wickramasinghe. All rights reserved.</p>
           <span>{currentDate}</span>
         </footer>
       </div>

@@ -5,7 +5,7 @@ import { db } from '../firebase';
 // Fallback data shown while loading or if Firestore is unavailable
 const DEFAULTS = {
   name:      'Tharinda Wickramasinghe',
-  title:     'Full Stack & Java Developer',
+  title:     'Full-stack Developer and AI/ML Engineer',
   location:  'Ratnapura, Sri Lanka',
   idNo:      '123456',
   email:     'contact@tharinda-wickramasinghe.me',

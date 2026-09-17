@@ -5,6 +5,13 @@
     <link rel="icon" type="image/png" href="src/assets/me.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
+    <!-- Apply the saved theme before first paint so light mode never flashes dark -->
+    <script>
+      try {
+        if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light';
+      } catch (e) { /* storage blocked — stay on the default dark theme */ }
+    </script>
+
     <!-- Primary SEO -->
     <title>Tharinda Wickramasinghe</title>
     <meta name="description" content="Tharinda Wickramasinghe — Full Stack and Java Developer based in Ratnapura, Sri Lanka. Explore projects, skills, certifications, and experience." />
