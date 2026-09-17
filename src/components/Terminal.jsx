@@ -19,11 +19,8 @@ const COLOR = {
    Initial boot lines (shown instantly, no anim)
 ───────────────────────────────────────────── */
 const BOOT = [
-  { text: "tharinda@portfolio PowerShell", type: "system" },
-  { text: "Copyright (C) Tharinda Wickramasinghe. All rights reserved.", type: "system" },
-  { text: "", type: "system" },
   { text: "PS C:\\Users\\Tharinda\\portfolio> welcome", type: "command" },
-  { text: "Hi, I'm Tharinda Wickramasinghe — Full Stack & Java Developer.", type: "output" },
+  { text: "Hi, I'm Tharinda Wickramasinghe — Full-stack Developer and AI/ML Engineer.", type: "output" },
   { text: "Welcome to my interactive portfolio terminal!", type: "output" },
   { text: "Type 'help' to see available commands.", type: "output" },
 ];
@@ -71,7 +68,7 @@ function getResponse(cmd) {
         // Fallback if no specific about document exists
         return [
           { text: `  Name    : ${_profile?.name     ?? 'Tharinda Wickramasinghe'}`, type: 'output' },
-          { text: `  Role    : ${_profile?.title    ?? 'Full Stack & Java Developer'}`, type: 'output' },
+          { text: `  Role    : ${_profile?.title    ?? 'Full-stack Developer and AI/ML Engineer'}`, type: 'output' },
           { text: `  Location: ${_profile?.location ?? 'Ratnapura, Sri Lanka'}`, type: 'output' },
           { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive web experiences & applications'}`, type: 'output' },
         ];

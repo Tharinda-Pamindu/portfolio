@@ -53,7 +53,7 @@ function App() {
         <header className="header" role="banner" aria-label="Site header">
           <div>
             <h1>{profile?.name ?? 'Tharinda Wickramasinghe'}</h1>
-            <p>{profile?.title ?? 'Software Developer'}</p>
+            <p>{profile?.title ?? 'Full-stack Developer and AI/ML Engineer'}</p>
           </div>
         </header>
 
@@ -73,7 +73,7 @@ function App() {
         </aside>
 
         <footer className="footer">
-          <p>tharinda@portfolio:~$</p>
+          <p>Copyright (C) Tharinda Wickramasinghe. All rights reserved.</p>
           <span>{currentDate}</span>
         </footer>
       </div>

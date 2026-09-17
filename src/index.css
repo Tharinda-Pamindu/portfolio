@@ -1,4 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+/* Poppins is only used by the 3D badge's canvas print (src/components/Card3D.jsx), which needs
+   the face to look like a real printed ID card rather than the terminal. Loaded here because
+   canvas text can't request a web font on its own — Card3D waits for it via document.fonts. */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');
 
 /* ============================================================
    THEME TOKENS — dark is the default; light mode is applied by
@@ -209,13 +213,13 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;   /* the copyright line is long — keep it off the clock on narrow desktops */
   z-index: 10;
   background: var(--footer-bg);
 }
 
-.footer p {
-  color: var(--text-color);
-}
+/* Copyright line and the clock read as one footer — same colour for both */
+.footer p,
 .footer span {
   color: var(--muted-2);
 }

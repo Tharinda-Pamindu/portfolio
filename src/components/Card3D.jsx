@@ -184,10 +184,13 @@ function updateRibbonGeo(geo, curve, twist) {
 // ─── Badge design ─────────────────────────────────────────────────────────────
 // Glossy black card with a bevelled edge + black webbing strap with neon accents: brand word
 // down the card edge, B/W portrait with a rim glow, angled name panel, gunmetal clasp hardware.
-const BRAND      = 'portfolio';               // printed on the strap and down the card's left edge
+const BRAND      = 'Tharinda';                // printed on the strap and down the card's left edge
 const ACCENT     = '#00ff41';
-const FONT       = '"Space Mono", monospace';
-const FONT_FACES = ['700 64px "Space Mono"', '400 64px "Space Mono"'];
+// ACCENT as "r,g,b" for rgba() fades — a gradient to transparent *black* would tint the fade dark
+const ACCENT_RGB = [1, 3, 5].map((i) => parseInt(ACCENT.slice(i, i + 2), 16)).join(',');
+// The badge is a printed ID card, not a terminal — a geometric sans reads like the real thing.
+const FONT       = '"Poppins", "Space Mono", sans-serif';
+const FONT_FACES = ['700 64px "Poppins"', '600 64px "Poppins"', '400 64px "Poppins"'];
 const CARD_W     = 2.8;
 const CARD_R     = 0.16;
 const CARD_DEPTH = 0.05;                      // flat core; the bevel adds to both faces
@@ -198,11 +201,26 @@ const FACE_Z     = CARD_DEPTH / 2 + CARD_BEVEL;
 const HOLE_Y     = 1.82;                      // punched hole the clasp hooks through
 const HOLE_R     = 0.1;
 const HOOK_R     = 0.16;                      // hook loops through the hole and over the top edge
-const CRIMP_Y    = CARD_OFFSET + 0.04;        // metal plate crimped onto the strap end
+// Metal plate crimped onto the strap end. Its size is tied to RIBBON_W, never a literal: a plate
+// narrower than the webbing leaves the strap's cut edges sticking out past the metal meant to cap
+// them, and one too shallow lets the twisted end poke through its front face.
+const CRIMP_W    = RIBBON_W + 0.08;
+const CRIMP_H    = 0.30;
+const CRIMP_D    = 0.09;
+// How far the plate sits above the rope tip, so it laps over the strap's cut end.
+const CRIMP_LAP  = 0.07;
+const CRIMP_Y    = CARD_OFFSET + CRIMP_LAP;   // the same height, in the card's own frame
+// Swivel chain hanging off the plate: bail ring → collar → barrel. Derived from the plate, so the
+// links keep overlapping (and the hook's shank stays hidden inside the barrel) if CRIMP_Y moves.
+const BAIL_Y     = CRIMP_Y - CRIMP_H / 2 - 0.06;
+const SWIVEL_Y   = BAIL_Y - 0.09;
+const BARREL_Y   = BAIL_Y - 0.16;
 const TEX_PX     = 1024 / PRINT_W;            // card-face texture pixels per world unit
-const PHOTO_W    = 2.6;                       // portrait width in world units; height follows the source ratio
-const PHOTO_X    = 0.35;                      // centred a little right of the card's middle
-const PHOTO_TOP  = 1.3;                       // top edge, just below the punched hole
+// The portrait is deliberately wider than the card (CARD_W = 2.8), so the shoulders bleed off
+// both edges like the reference and the left one overlaps the brand word.
+const PHOTO_W    = 3.9;                       // portrait width in world units; height follows the source ratio
+const PHOTO_X    = 0.15;                      // centred a little right of the card's middle
+const PHOTO_TOP  = 1.45;                      // top edge, just below the punched hole
 const METAL      = { color: '#2f3238', metalness: 0.45, roughness: 0.42 };  // black hardware, light enough to still read
 const EYELET     = { color: '#cfd4dc', metalness: 0.5, roughness: 0.35 };   // silver rings (strap end + card hole)
 
@@ -238,7 +256,7 @@ function buildCardGeo() {
 // The curve lies in the Y–Z plane, so it crosses the card twice: at the hole, and over the top edge.
 function buildHookGeo() {
   const cy = HOLE_Y + HOOK_R;
-  const pts = [new THREE.Vector3(0, cy + HOOK_R + 0.22, 0)];   // shank up to the swivel
+  const pts = [new THREE.Vector3(0, BARREL_Y + 0.02, 0)];      // shank up into the swivel barrel
   for (let deg = 0; deg <= 300; deg += 15) {                    // open hook, gap at the back
     const a = (deg * Math.PI) / 180;
     pts.push(new THREE.Vector3(0, cy + HOOK_R * Math.cos(a), HOOK_R * Math.sin(a)));
@@ -246,7 +264,7 @@ function buildHookGeo() {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 96, 0.028, 10, false);
 }
 
-// Canvas text can't wait for CSS web fonts on its own — re-render once Space Mono is loaded
+// Canvas text can't wait for CSS web fonts on its own — re-render once Poppins is loaded
 function useFontsReady() {
   const [ready, setReady] = useState(() => FONT_FACES.every((f) => document.fonts.check(f)));
   useEffect(() => {
@@ -289,13 +307,27 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     ctx.fillStyle = lift;
     ctx.fillRect(0, 0, W, H);
 
-    // Brand word running up the left edge, bleeding off both ends
+    // Brand word running up the left edge, bleeding off both ends.
+    // Poppins is proportional, so the size is measured — BRAND.length × 0.6em only holds for a monospace.
+    ctx.font = `700 100px ${family}`;
+    const brandUnitW = Math.max(1, ctx.measureText(BRAND).width);
+    // Cap: bigger than this and the cap height no longer clears the baseline offset below
+    const brandSize  = Math.round(Math.min(420, (100 * H * 1.2) / brandUnitW));
+    const brandStart = (H + (brandSize / 100) * brandUnitW) / 2;   // baseline origin, near the card's foot
     ctx.save();
-    ctx.translate(215, H + 70);
+    // The baseline is the word's right edge once rotated: the caps grow toward the card's left
+    // edge, so this offset has to clear the cap height or the first letter is clipped off.
+    ctx.translate(Math.round(brandSize * 0.82), brandStart);
     ctx.rotate(-Math.PI / 2);
-    ctx.font = `700 330px ${family}`;
+    ctx.font = `700 ${brandSize}px ${family}`;
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = ACCENT;
+    // The word only works where the portrait covers most of it. Past the portrait's fade it sits
+    // alone on empty black and its first letters read as stray green shapes, so fade it out first.
+    // In this rotated frame the card's y axis runs along local −x, hence the horizontal gradient.
+    const brandFade = ctx.createLinearGradient(brandStart - py(-1.25), 0, brandStart - py(-0.35), 0);
+    brandFade.addColorStop(0, `rgba(${ACCENT_RGB},0)`);
+    brandFade.addColorStop(1, `rgba(${ACCENT_RGB},1)`);
+    ctx.fillStyle = brandFade;
     ctx.fillText(BRAND, 0, 0);
     ctx.restore();
 
@@ -305,6 +337,7 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     const srcW = photo.naturalWidth || photo.width;
     const srcH = photo.naturalHeight || photo.height;
     const ph = Math.round(pw * (srcH / srcW));
+    const photoX = px(PHOTO_X) - pw / 2, photoY = py(PHOTO_TOP);
     const portrait = document.createElement('canvas');
     portrait.width = pw; portrait.height = ph;
     const pctx = portrait.getContext('2d');
@@ -312,86 +345,137 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     pctx.filter = 'grayscale(1) contrast(1.08) brightness(0.95)';
     pctx.drawImage(photo, 0, 0, pw, ph);
     pctx.filter = 'none';
-    const fade = pctx.createLinearGradient(0, 0, 0, ph);
-    fade.addColorStop(0.72, 'rgba(0,0,0,1)');
-    fade.addColorStop(0.98, 'rgba(0,0,0,0)');
-    pctx.globalCompositeOperation = 'destination-in';
-    pctx.fillStyle = fade;
-    pctx.fillRect(0, 0, pw, ph);
+    // Fade anchored to the card, not to the image: a wider portrait runs past the card's bottom
+    // edge, so a fixed fraction of its height would put the fade in the wrong place.
+    const fadeAt = (worldY) => THREE.MathUtils.clamp((py(worldY) - photoY) / ph, 0, 1);
+    const fadeFrom = fadeAt(-1.35), fadeTo = Math.max(fadeFrom, fadeAt(-2.3));
 
+    // Accent rim: an outline traced on the cut-out's edge, built from the portrait while it is
+    // still opaque. It is a real line, not a silhouette showing from behind — a filled silhouette
+    // washes the whole body green wherever the portrait fades out. Stamping the shape at 8 offsets
+    // and punching it back out keeps the line an even width; a scaled-up copy thins toward the centre.
+    const RIM_PX = 6;   // line width in texture px (≈0.6% of the card's width, like the reference)
     const rim = document.createElement('canvas');
-    rim.width = pw; rim.height = ph;
+    rim.width = pw + RIM_PX * 2; rim.height = ph + RIM_PX * 2;
     const rctx = rim.getContext('2d');
-    rctx.drawImage(portrait, 0, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      rctx.drawImage(portrait, RIM_PX + Math.cos(a) * RIM_PX, RIM_PX + Math.sin(a) * RIM_PX);
+    }
     rctx.globalCompositeOperation = 'source-in';
     rctx.fillStyle = ACCENT;
-    rctx.fillRect(0, 0, pw, ph);
+    rctx.fillRect(0, 0, rim.width, rim.height);
+    rctx.globalCompositeOperation = 'destination-out';
+    rctx.drawImage(portrait, RIM_PX, RIM_PX);
 
-    // A crisp rim light: the silhouette peeking out a few px behind the portrait.
-    // (The reference has a thin hard edge, not a blurry glow.)
-    const photoX = px(PHOTO_X) - pw / 2, photoY = py(PHOTO_TOP);
-    ctx.drawImage(rim, photoX - 3, photoY - 3, pw + 6, ph + 6);
+    // Same fade for both, so the line ends exactly where the body does
+    const fadeStops = (g) => {
+      g.addColorStop(0, 'rgba(0,0,0,1)');
+      g.addColorStop(fadeFrom, 'rgba(0,0,0,1)');
+      g.addColorStop(fadeTo, 'rgba(0,0,0,0)');
+      return g;
+    };
+    rctx.globalCompositeOperation = 'destination-in';
+    rctx.fillStyle = fadeStops(rctx.createLinearGradient(0, RIM_PX, 0, ph + RIM_PX));
+    rctx.fillRect(0, 0, rim.width, rim.height);
+
+    pctx.globalCompositeOperation = 'destination-in';
+    pctx.fillStyle = fadeStops(pctx.createLinearGradient(0, 0, 0, ph));
+    pctx.fillRect(0, 0, pw, ph);
+
+    // Portrait goes down now; the accent rim is drawn later, on top of the footer shade, so the
+    // outline keeps its full brightness instead of being dimmed away with the body it traces.
     ctx.drawImage(portrait, photoX, photoY);
 
-    // Angled panel for the name block, edged with a thin neon rule
-    const ax = px(-0.6), bx = px(0.35), by = py(-0.85);
-    ctx.beginPath();
-    ctx.moveTo(ax, H);
-    ctx.lineTo(bx, by);
-    ctx.lineTo(W, by);
-    ctx.lineTo(W, H);
-    ctx.closePath();
-    ctx.fillStyle = '#07070b';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(ax, H);
-    ctx.lineTo(bx, by);
-    ctx.lineTo(W, by);
-    ctx.strokeStyle = ACCENT;
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // Name + role, right-aligned inside the panel and stacked up from the bottom
+    // ── Name + role ──
+    // Measured first, drawn second: the footer shade and the accent block are both sized from the
+    // type, so the block hugs its longest line and the shade always starts above the name.
     const [first = '', ...others] = String(name ?? '').trim().split(/\s+/);
     const last = others.join(' ');
-    const words = String(title ?? '').trim().split(/\s+/);
-    const roleTop = words.slice(0, -1).join(' ').toUpperCase();
-    const roleBottom = (words[words.length - 1] ?? '').toUpperCase();
+    // Two roles joined by and/&/+/, split onto their own lines ("Full-stack Developer" /
+    // "AI/ML Engineer"). Never split on "/" — that would cut "AI/ML" in half. With no joiner,
+    // just drop the last word to the accent line, like BUSINESS / CONSULTANT on the reference.
+    const role = String(title ?? '').trim();
+    const joined = role.match(/^(.+?)\s*(?:\band\b|&|\+|,)\s*(.+)$/i);
+    const words = role.split(/\s+/);
+    const roleTop    = (joined ? joined[1] : words.slice(0, -1).join(' ')).toUpperCase();
+    const roleBottom = (joined ? joined[2] : words[words.length - 1] ?? '').toUpperCase();
 
-    const right = px(1.22);
-    const maxW = right - px(0.05);
+    const right = px(1.20);              // right margin, mirrored by the gap below the block
+    const maxW  = right - px(-0.40);     // the name may run most of the card's width, so it stays
+                                         // large instead of shrinking into a narrow right-hand column
+    const TRACK = 3;                     // tracking on the small role line, like a printed label
+    ctx.textBaseline = 'alphabetic';
     // Largest size ≤ base at which every line fits within maxW
-    const fitSize = (lines, weight, base) => {
+    const fitSize = (lines, weight, base, tracking = 0) => {
+      ctx.letterSpacing = `${tracking}px`;
       ctx.font = `${weight} ${base}px ${family}`;
       const widest = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
+      ctx.letterSpacing = '0px';
       return Math.floor(Math.min(base, (base * maxW) / widest));
     };
-    const nameSize   = fitSize([first, last], 700, 84);
-    const topSize    = fitSize([roleTop], 400, 34);
-    const bottomSize = fitSize([roleBottom], 700, 54);
+    const nameSize   = fitSize([first, last], 700, 92);
+    const topSize    = fitSize([roleTop], 600, 38, TRACK);   // semi-bold: both roles carry weight
+    const bottomSize = fitSize([roleBottom], 700, 56);
 
-    const bottomY = py(-1.86);
-    const topY    = bottomY - bottomSize * 1.15;
-    const ruleY   = topY - topSize * 1.3;
-    const lastY   = ruleY - 24;
-    const firstY  = lastY - nameSize * 1.05;
+    // The role sits in a solid accent block with black type — the card's one loud element, so the
+    // name above it stays white and the green isn't competing with itself.
+    const PAD_X   = Math.round(0.075 * TEX_PX);
+    const PAD_Y   = Math.round(0.065 * TEX_PX);
+    const CAP     = 0.70;                // cap height as a fraction of the font size (Poppins)
+    ctx.letterSpacing = `${TRACK}px`;
+    ctx.font = `600 ${topSize}px ${family}`;
+    const topW = ctx.measureText(roleTop).width;
+    ctx.letterSpacing = '0px';
+    ctx.font = `700 ${bottomSize}px ${family}`;
+    const bottomW = ctx.measureText(roleBottom).width;
+
+    const blockW      = Math.round(Math.max(topW, bottomW)) + PAD_X * 2;
+    const blockX      = right - blockW;
+    const blockBottom = H - Math.round(0.2 * TEX_PX);
+    const bottomBase  = blockBottom - PAD_Y;
+    const topBase     = bottomBase - Math.round(bottomSize * CAP + topSize * 0.55);
+    const blockTop    = Math.round(topBase - topSize * CAP - PAD_Y);
+
+    // Name, right-aligned above the block
+    const lastY   = blockTop - Math.round(0.09 * TEX_PX);
+    const firstY  = lastY - Math.round(nameSize * 1.06);
+    const nameTop = Math.round(firstY - nameSize * CAP);
+
+    // Footer shade instead of an angled panel: the block reads on any background, and the card's
+    // bottom corners stay clean. Fully opaque by the time it reaches the name.
+    const shadeTop = Math.round(nameTop - 0.55 * TEX_PX);
+    const shade = ctx.createLinearGradient(0, shadeTop, 0, nameTop);
+    shade.addColorStop(0, 'rgba(7,7,11,0)');
+    shade.addColorStop(1, 'rgba(7,7,11,0.97)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, shadeTop, W, nameTop - shadeTop);
+    ctx.fillStyle = 'rgba(7,7,11,0.97)';
+    ctx.fillRect(0, nameTop, W, H - nameTop);
+
+    // Accent rim on top of the shade — the green edge line stays crisp all the way down, and only
+    // its own fade ends it. Under the shade it went muddy exactly where the body needs definition.
+    ctx.drawImage(rim, photoX - RIM_PX, photoY - RIM_PX);
+
+    ctx.fillStyle = ACCENT;
+    ctx.beginPath();
+    ctx.roundRect(blockX, blockTop, blockW, blockBottom - blockTop, 8);
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#07070b';
+    ctx.letterSpacing = `${TRACK}px`;
+    ctx.font = `600 ${topSize}px ${family}`;
+    ctx.fillText(roleTop, blockX + PAD_X, topBase);
+    ctx.letterSpacing = '0px';
+    ctx.font = `700 ${bottomSize}px ${family}`;
+    ctx.fillText(roleBottom, blockX + PAD_X, bottomBase);
 
     ctx.textAlign = 'right';
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = `700 ${nameSize}px ${family}`;
-    const nameW = Math.max(ctx.measureText(first).width, ctx.measureText(last).width);
     ctx.fillStyle = '#ffffff';
+    ctx.font = `700 ${nameSize}px ${family}`;
     ctx.fillText(first, right, firstY);
-    ctx.fillStyle = ACCENT;
     ctx.fillText(last, right, lastY);
-    ctx.fillRect(right - nameW, ruleY, nameW, 4);
-
-    ctx.font = `400 ${topSize}px ${family}`;
-    ctx.fillStyle = '#e5e7eb';
-    ctx.fillText(roleTop, right, topY);
-    ctx.font = `700 ${bottomSize}px ${family}`;
-    ctx.fillStyle = ACCENT;
-    ctx.fillText(roleBottom, right, bottomY);
 
     // The reference card has no outline (it's shot on white). Keep a faint neutral edge so the
     // silhouette still reads against the dark page — invisible in light mode, subtle in dark.
@@ -509,6 +593,7 @@ function Badge({ started }) {
   // Refs for 3D objects
   const strapMeshRef = useRef();
   const cardRef      = useRef();
+  const crimpRef     = useRef();
   const anchorRef    = useRef();
 
   // Flat ribbon geometry + curve — mutated each frame (never recreated)
@@ -517,6 +602,7 @@ function Badge({ started }) {
   const curve    = useMemo(() => new THREE.CatmullRomCurve3(curvePts), [curvePts]);
   const _tip     = useMemo(() => new THREE.Vector3(), []);
   const _card    = useMemo(() => new THREE.Vector3(), []);
+  const _lastSeg = useMemo(() => new THREE.Vector3(), []);   // rope node above the tip
 
   // ── Global drag listeners ────────────────────────────────────────────────
   useEffect(() => {
@@ -620,6 +706,18 @@ function Badge({ started }) {
       cardRef.current.rotation.y = yaw.current;
       cardRef.current.rotation.x = pitch.current;
     }
+
+    // The crimp plate is crimped onto the webbing, so it follows the rope's LAST SEGMENT, not the
+    // card's hanging angle. Those two diverge the moment the card is dragged — driving the plate
+    // from the card is what made it come unstuck from the strap. Its yaw matches the ribbon's
+    // twist at t = 1 (updateRibbonGeo uses twist · t², which is exactly yaw at the end).
+    if (crimpRef.current) {
+      lerpNode(TIP, _tip);
+      lerpNode(TIP - 1, _lastSeg);
+      crimpRef.current.position.set(_tip.x, _tip.y, 0);
+      crimpRef.current.rotation.z = Math.atan2(_tip.x - _lastSeg.x, _lastSeg.y - _tip.y);
+      crimpRef.current.rotation.y = yaw.current;
+    }
   });
 
   const onPointerDown = (e) => {
@@ -655,6 +753,20 @@ function Badge({ started }) {
         />
       </mesh>
 
+      {/* Crimp plate — crimped onto the webbing, so it rides the STRAP's end angle, not the card's.
+          That is what a swivel clasp does: the plate stays welded to the strap while the card hangs
+          at whatever angle it likes below the swivel. Parenting it to the card instead made the
+          plate tear away from the strap's end as soon as the card was dragged. */}
+      <group ref={crimpRef} rotation-order="ZYX">
+        <RoundedBox args={[CRIMP_W, CRIMP_H, CRIMP_D]} radius={0.025} smoothness={4} position={[0, CRIMP_LAP, 0]}>
+          <meshStandardMaterial {...METAL} />
+        </RoundedBox>
+        <mesh position={[0, CRIMP_LAP - 0.02, CRIMP_D / 2 + 0.01]}>
+          <torusGeometry args={[0.05, 0.016, 10, 24]} />
+          <meshStandardMaterial {...EYELET} />
+        </mesh>
+      </group>
+
       {/* Badge — origin at the hinge; rotation order ZYX = tilt, then twist on its own axis, then swing */}
       <group
         ref={cardRef}
@@ -664,23 +776,17 @@ function Badge({ started }) {
         onPointerLeave={() => { if (!dragging.current) document.body.style.cursor = 'auto'; }}
       >
         <group position={[0, -CARD_OFFSET, 0]}>
-          {/* ── Clasp, top to bottom: crimp plate on the strap end → bail ring → swivel → J-hook ── */}
-          <RoundedBox args={[0.6, 0.26, 0.06]} radius={0.025} smoothness={4} position={[0, CRIMP_Y, 0]}>
-            <meshStandardMaterial {...METAL} />
-          </RoundedBox>
-          <mesh position={[0, CRIMP_Y - 0.02, 0.035]}>
-            <torusGeometry args={[0.05, 0.016, 10, 24]} />
-            <meshStandardMaterial {...EYELET} />
-          </mesh>
-          <mesh position={[0, 2.56, 0]}>
+          {/* ── Clasp below the swivel: bail ring → collar → barrel → J-hook.
+                 The crimp plate is not here — it belongs to the strap (see below). ── */}
+          <mesh position={[0, BAIL_Y, 0]}>
             <torusGeometry args={[0.09, 0.022, 12, 32]} />
             <meshStandardMaterial {...METAL} />
           </mesh>
-          <mesh position={[0, 2.47, 0]}>
+          <mesh position={[0, SWIVEL_Y, 0]}>
             <cylinderGeometry args={[0.07, 0.07, 0.05, 20]} />
             <meshStandardMaterial {...METAL} />
           </mesh>
-          <mesh position={[0, 2.4, 0]}>
+          <mesh position={[0, BARREL_Y, 0]}>
             <cylinderGeometry args={[0.05, 0.05, 0.12, 20]} />
             <meshStandardMaterial {...METAL} />
           </mesh>
