@@ -71,25 +71,7 @@
     <div id="root"></div>
 
     <script type="module" src="/src/main.jsx"></script>
-
-    <!-- Vercel Web Analytics + Speed Insights.
-         Plain script tags rather than the @vercel/analytics / @vercel/speed-insights packages:
-         those pull an optional @remix-run/react peer pinned to React 18, which makes `npm install`
-         fail against this project's React 19 — including on Vercel's own build. The packages' extra
-         job is tracking client-side route changes, and this app has none (Router.jsx does a full
-         reload), so the scripts do the same work here.
-         Both paths are served by Vercel once the features are switched on in the project's
-         dashboard; anywhere else they 404 harmlessly and nothing breaks.
-         The admin route is deliberately never tracked — it isn't meant to show up in a dashboard. -->
-    <script>
-      if (location.pathname !== '/tharinda/admin') {
-        for (const src of ['/_vercel/insights/script.js', '/_vercel/speed-insights/script.js']) {
-          const s = document.createElement('script');
-          s.src = src;
-          s.defer = true;
-          document.head.appendChild(s);
-        }
-      }
-    </script>
+    <!-- Analytics is mounted by <Analytics /> / <SpeedInsights /> in src/App.jsx, not here.
+         Don't also add the /_vercel/insights script tags — every view would be counted twice. -->
   </body>
 </html>
