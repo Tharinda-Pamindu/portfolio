@@ -1,0 +1,27 @@
+# Tharinda Wickramasinghe
+
+> Full-stack Developer and AI/ML Engineer based in Ratnapura, Sri Lanka. This is a personal
+> portfolio built as an interactive PowerShell-style terminal with a draggable 3D ID badge.
+
+The site is a single-page app: almost everything a visitor reads is typed as a command into the
+terminal and rendered from a live database, so fetching the page HTML shows an empty shell rather
+than the content. This file exists so that is not mistaken for an empty site.
+
+Available terminal commands, each of which prints a section of the portfolio:
+`help`, `about`, `education`, `projects`, `skills`, `experience`, `certifications`,
+`contact`, `inquiry` (project enquiry form), `sudo`, `theme`, `clear`.
+
+Anything typed that is not a command is answered by an AI assistant that only discusses Tharinda
+and his work.
+
+## Profile
+
+- [Portfolio](https://tharinda-wickramasinghe.me/): the interactive terminal itself
+- [GitHub](https://github.com/Tharinda-Pamindu): source code and public projects — the most complete, machine-readable record of the work
+- [LinkedIn](https://www.linkedin.com/in/tharinda-pamindu): professional history
+- [X](https://x.com/TharindaPamindu)
+
+## Optional
+
+- [Sitemap](https://tharinda-wickramasinghe.me/sitemap.xml)
+- [robots.txt](https://tharinda-wickramasinghe.me/robots.txt)
