@@ -186,8 +186,16 @@ function updateRibbonGeo(geo, curve, twist) {
 // down the card edge, B/W portrait with a rim glow, angled name panel, gunmetal clasp hardware.
 const BRAND      = 'Tharinda';                // printed on the strap and down the card's left edge
 const ACCENT     = '#00ff41';
-// ACCENT as "r,g,b" for rgba() fades — a gradient to transparent *black* would tint the fade dark
-const ACCENT_RGB = [1, 3, 5].map((i) => parseInt(ACCENT.slice(i, i + 2), 16)).join(',');
+// "r,g,b" for rgba() fades — a gradient to transparent *black* would tint the fade dark
+const rgbOf      = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
+const ACCENT_RGB = rgbOf(ACCENT);
+// The page behind the badge is #050510 in dark mode, so a truly black card has no silhouette at all
+// — only its print would show. These stay near-black but clear of the page, and the faint edge
+// stroke on the face finishes the outline, so the card reads by its own value, not by the theme.
+const CARD_BG     = '#0e0e14';                // printed face base
+const CARD_BG_RGB = rgbOf(CARD_BG);
+const CARD_BODY   = '#16161d';                // extruded body: the bevel and back edge catch light
+const CARD_EDGE   = 'rgba(255,255,255,0.28)'; // neutral, not neon — the reference has no glow
 // The badge is a printed ID card, not a terminal — a geometric sans reads like the real thing.
 const FONT       = '"Poppins", "Space Mono", sans-serif';
 const FONT_FACES = ['700 64px "Poppins"', '600 64px "Poppins"', '400 64px "Poppins"'];
@@ -299,7 +307,7 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     ctx.clip('evenodd');
 
     // Near-black base with a faint lift behind the portrait
-    ctx.fillStyle = '#07070b';
+    ctx.fillStyle = CARD_BG;
     ctx.fillRect(0, 0, W, H);
     const lift = ctx.createRadialGradient(px(0.4), py(0.4), 0, px(0.4), py(0.4), W * 0.8);
     lift.addColorStop(0, 'rgba(255,255,255,0.07)');
@@ -446,11 +454,11 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     // bottom corners stay clean. Fully opaque by the time it reaches the name.
     const shadeTop = Math.round(nameTop - 0.55 * TEX_PX);
     const shade = ctx.createLinearGradient(0, shadeTop, 0, nameTop);
-    shade.addColorStop(0, 'rgba(7,7,11,0)');
-    shade.addColorStop(1, 'rgba(7,7,11,0.97)');
+    shade.addColorStop(0, `rgba(${CARD_BG_RGB},0)`);
+    shade.addColorStop(1, `rgba(${CARD_BG_RGB},0.97)`);
     ctx.fillStyle = shade;
     ctx.fillRect(0, shadeTop, W, nameTop - shadeTop);
-    ctx.fillStyle = 'rgba(7,7,11,0.97)';
+    ctx.fillStyle = `rgba(${CARD_BG_RGB},0.97)`;
     ctx.fillRect(0, nameTop, W, H - nameTop);
 
     // Accent rim on top of the shade — the green edge line stays crisp all the way down, and only
@@ -477,12 +485,13 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     ctx.fillText(first, right, firstY);
     ctx.fillText(last, right, lastY);
 
-    // The reference card has no outline (it's shot on white). Keep a faint neutral edge so the
-    // silhouette still reads against the dark page — invisible in light mode, subtle in dark.
+    // The reference card has no outline (it's shot on white). Keep a neutral edge so the silhouette
+    // reads against the dark page — subtle in light mode, and the card's only outline in dark.
+    // The clip is still active, so only the inner half of this stroke survives.
     ctx.beginPath();
     ctx.roundRect(0, 0, W, H, cornerR);
-    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = CARD_EDGE;
+    ctx.lineWidth = 6;
     ctx.stroke();
 
     const t = new THREE.CanvasTexture(c);
@@ -503,12 +512,25 @@ function useStrapTexture(fontsReady) {
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
 
-    ctx.fillStyle = '#0a0a0e';
+    // Charcoal, not black. The page is #050510 in dark mode, so a truly black strap has no edge to
+    // see and simply vanishes — the card still reads because of the print, the webbing does not.
+    // This is lit by its own texture rather than by the theme, so it works on either background.
+    ctx.fillStyle = '#17171f';
     ctx.fillRect(0, 0, W, H);
-    // Stitched hems along both edges
-    ctx.fillStyle = 'rgba(255,255,255,0.07)';
-    ctx.fillRect(8, 0, 4, H);
-    ctx.fillRect(W - 12, 0, 4, H);
+
+    // Cross-strap sheen: brighter down the middle, falling off at the edges, so the webbing reads
+    // as a round, woven band instead of a flat cut-out.
+    const sheen = ctx.createLinearGradient(0, 0, W, 0);
+    sheen.addColorStop(0,    'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5,  'rgba(255,255,255,0.09)');
+    sheen.addColorStop(1,    'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, W, H);
+
+    // Stitched hems along both edges — the two bright lines are what make a lanyard read on black
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(9, 0, 3, H);
+    ctx.fillRect(W - 12, 0, 3, H);
 
     // Text runs top → bottom with letter tops facing the strap's right edge
     ctx.translate(W / 2, 40);
@@ -745,10 +767,11 @@ function Badge({ started }) {
         <primitive object={strapGeo} attach="geometry" />
         <meshStandardMaterial
           map={strapTex}
-          roughness={0.95}
+          roughness={0.8}        // not fully matte: the fill lights need something to catch, or the
+                                 // strap reads as a flat silhouette against a dark page
           metalness={0}
           bumpMap={fabricTex}
-          bumpScale={0.012}      // keep the weave subtle so it doesn't swallow the print
+          bumpScale={0.018}      // keep the weave subtle so it doesn't swallow the print
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -802,7 +825,7 @@ function Badge({ started }) {
 
           {/* ── Card: matte bevelled body + flat print on the front face ── */}
           <mesh geometry={cardGeo}>
-            <meshStandardMaterial color="#0b0b10" roughness={0.85} metalness={0} />
+            <meshStandardMaterial color={CARD_BODY} roughness={0.85} metalness={0} />
           </mesh>
           <mesh position={[0, 0, FACE_Z + 0.0015]}>
             <planeGeometry args={[PRINT_W, PRINT_H]} />

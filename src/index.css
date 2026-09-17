@@ -14,7 +14,10 @@
   --text-color: #00ff41;
   --accent: #00ff41;
   --heading: #ffffff;
-  --heading-halo: none;
+  /* The header sits over the canvas, so the badge's strap can pass behind the title. A halo in the
+     page colour keeps it readable — dark mode needs it too now that the strap is charcoal, not black,
+     and the CRT scanline overlay (0.3 here vs 0.08 in light) dims the text further. */
+  --heading-halo: 0 0 6px var(--bg-color), 0 0 14px var(--bg-color);
   --muted: #888888;
   --muted-2: #aaaaaa;
   --panel-bg: rgba(0, 30, 10, 0.3);
@@ -69,7 +72,6 @@
   --text-color: #077a32;
   --accent: #0a8f3c;
   --heading: #0f172a;
-  --heading-halo: 0 0 6px var(--bg-color), 0 0 14px var(--bg-color);  /* keeps the header readable over the dark strap */
   --muted: #64748b;
   --muted-2: #475569;
   --panel-bg: rgba(10, 143, 60, 0.06);
@@ -178,7 +180,7 @@ body {
   text-shadow: var(--heading-halo);
 }
 .header p {
-  color: var(--muted);
+  color: var(--muted-2);   /* the role line is primary copy — --muted is too dim over the canvas */
   font-size: 0.9rem;
   text-shadow: var(--heading-halo);
 }
