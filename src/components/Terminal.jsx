@@ -1,27 +1,26 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useProfile } from '../hooks/useProfile';
+import { useTheme } from '../hooks/useTheme';
 
 /* ─────────────────────────────────────────────
    Colour map shared across the component
 ───────────────────────────────────────────── */
+// (CSS variables — dark/light values live in index.css)
 const COLOR = {
-  system:  '#8b8fa8',
-  command: '#00cfff',
-  output:  '#ccffd8',
-  header:  '#ffd700',
-  dim:     '#4a5568',
-  error:   '#ff5555',
+  system:  'var(--term-system)',
+  command: 'var(--term-command)',
+  output:  'var(--term-output)',
+  header:  'var(--term-header)',
+  dim:     'var(--term-dim)',
+  error:   'var(--term-error)',
 };
 
 /* ─────────────────────────────────────────────
    Initial boot lines (shown instantly, no anim)
 ───────────────────────────────────────────── */
 const BOOT = [
-  { text: "tharinda@portfolio PowerShell", type: "system" },
-  { text: "Copyright (C) Tharinda Wickramasinghe. All rights reserved.", type: "system" },
-  { text: "", type: "system" },
   { text: "PS C:\\Users\\Tharinda\\portfolio> welcome", type: "command" },
-  { text: "Hi, I'm Tharinda Wickramasinghe — Full Stack & Java Developer.", type: "output" },
+  { text: "Hi, I'm Tharinda Wickramasinghe — Full-stack Developer and AI/ML Engineer.", type: "output" },
   { text: "Welcome to my interactive portfolio terminal!", type: "output" },
   { text: "Type 'help' to see available commands.", type: "output" },
 ];
@@ -58,21 +57,20 @@ function getResponse(cmd) {
         { text: "contact           - Get my contact information", type: 'output' },
         { text: "inquiry           - Submit a project inquiry", type: 'output' },
         { text: "sudo              - Something special", type: 'output' },
+        { text: "theme             - Switch light / dark mode", type: 'output' },
         { text: "clear             - Clear terminal", type: 'output' },
       ];
 
     case 'about': {
       const aboutText = _profile?.about?.me || _profile?.about?.description || _profile?.about?.text;
-      
-      if (!aboutText || typeof aboutText !== 'string') {
-        // Fallback if no specific about document exists
-        return [
-          { text: `  Name    : ${_profile?.name     ?? 'Tharinda Wickramasinghe'}`, type: 'output' },
-          { text: `  Role    : ${_profile?.title    ?? 'Full Stack & Java Developer'}`, type: 'output' },
-          { text: `  Location: ${_profile?.location ?? 'Ratnapura, Sri Lanka'}`, type: 'output' },
-          { text: `  Passion : ${_profile?.passion  ?? 'Creating immersive web experiences & applications'}`, type: 'output' },
-        ];
-      }
+
+      // Shown whenever Firestore gives us nothing usable — the fetch failed, the doc is missing, or
+      // the text parses to no lines at all. `useProfile` swallows its own errors and leaves DEFAULTS
+      // in place, so "no about text" is the only signal we get that the data layer is down.
+      // This was referenced twice below but never defined, so those paths threw a ReferenceError.
+      const fallback = [{ text: "  Now I'm sleeping", type: 'dim' }];
+
+      if (!aboutText || typeof aboutText !== 'string') return fallback;
 
       // Smart Parsing: Convert "{+}" into newline bullet points
       try {
@@ -303,13 +301,17 @@ function getResponse(cmd) {
 function StreamingLine({ line, onDone }) {
   const [text, setText] = useState('');
   const idxRef = useRef(0);
+  // Kept in a ref so the typing effect below never restarts just because the parent passed a new
+  // `onDone` identity. Assigned in an effect, not during render — writing a ref while rendering is
+  // what React's rules of hooks forbid.
   const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
+  useEffect(() => { onDoneRef.current = onDone; }, [onDone]);
 
+  // No reset of `text`/`idxRef` here: the render site keys this component on `history.length`,
+  // which grows by one for every line that finishes, so a new line always gets a fresh mount and
+  // therefore fresh state. If that key ever stops changing per line, this effect has to reset both.
   useEffect(() => {
     let cancelled = false;
-    idxRef.current = 0;
-    setText('');
     const CHAR_DELAY = 18;
 
     const tick = () => {
@@ -351,7 +353,7 @@ function StreamingLine({ line, onDone }) {
           </a>
         </>
       ) : text}
-      <span style={{ animation: 'term-blink 0.7s steps(1) infinite', color: '#00ff41' }}>█</span>
+      <span style={{ animation: 'term-blink 0.7s steps(1) infinite', color: 'var(--term-caret)' }}>█</span>
     </div>
   );
 }
@@ -369,6 +371,7 @@ export default function Terminal() {
   const [caretPos, setCaretPos]     = useState(0);
   const [inquiryState, setInquiryState] = useState({ active: false, step: 0, answers: {} });
   const { data: profile }           = useProfile();
+  const { theme, setTheme }         = useTheme();
 
   // Keep module-level cache in sync so getResponse() can access it
   useEffect(() => { _profile = profile; }, [profile]);
@@ -422,7 +425,7 @@ export default function Terminal() {
     }
   }, [processQueue]);
 
-  const VALID_COMMANDS = ['help', 'about', 'education', 'projects', 'skills', 'experience', 'certifications', 'contact', 'sudo', 'clear', 'inquiry'];
+  const VALID_COMMANDS = ['help', 'about', 'education', 'projects', 'skills', 'experience', 'certifications', 'contact', 'sudo', 'clear', 'inquiry', 'theme'];
 
   /* ── Handle submitted command ── */
   const handleCommand = async (e) => {
@@ -528,6 +531,27 @@ export default function Terminal() {
        return;
     }
 
+    // Theme switch: `theme` shows the current one, `theme light|dark|toggle` changes it
+    if (cmd === 'theme' || cmd.startsWith('theme ')) {
+      const arg = cmd.slice('theme'.length).trim();
+      const usage = { text: "  Usage: theme light | theme dark | theme toggle", type: 'dim' };
+
+      if (!arg) {
+        stream([{ text: `  Current theme: ${theme}`, type: 'output' }, usage]);
+      } else if (!['light', 'dark', 'toggle'].includes(arg)) {
+        stream([{ text: `  Unknown theme '${arg}'.`, type: 'error' }, usage]);
+      } else {
+        const next = arg === 'toggle' ? (theme === 'light' ? 'dark' : 'light') : arg;
+        if (next === theme) {
+          stream([{ text: `  Theme is already ${next}.`, type: 'dim' }]);
+        } else {
+          setTheme(next);
+          stream([{ text: `  Theme set to ${next}.`, type: 'output' }]);
+        }
+      }
+      return;
+    }
+
     // Handle inquiry start
     if (cmd === 'inquiry') {
       setInquiryState({ active: true, step: 0, answers: {} });
@@ -564,29 +588,35 @@ export default function Terminal() {
       return;
     }
 
+    // Same cap the server enforces (api/chat.js MAX_PROMPT) — fail here rather than round-trip
+    if (trimmedQ.length > 500) {
+      stream([
+        { text: "  That question is too long — keep it under 500 characters.", type: 'error' },
+      ]);
+      return;
+    }
+
     const thinkingId = Date.now();
     setHistory(prev => [...prev, { id: thinkingId, text: "  Thinking...", type: 'system' }]);
 
     try {
-      const contextObj = {
-        name: _profile?.name,
-        title: _profile?.title,
-        about: _profile?.about?.me || _profile?.about?.description || _profile?.about?.text,
-        email: _profile?.email || _profile?.['Email (work)'],
-        skills: _profile?.skills?.map(s => `${s.category}: ${s.items}`).join(' | '),
-        projects: _profile?.projects?.map(p => `${p.name} (${p.technologies || p.stack})`).join(', ')
-      };
-
+      // Only the question goes over the wire. The profile context is built server-side in
+      // api/chat.js — sending it from here let anyone spoof "facts" about Tharinda.
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: question, context: JSON.stringify(contextObj) })
+        body: JSON.stringify({ prompt: question })
       });
-      
+
       const data = await res.json();
       setHistory(prev => prev.filter(line => line.id !== thinkingId));
-       
-      if (data.error) {
+
+      if (res.status === 429) {
+          stream([
+            { text: "  Slow down — too many questions at once.", type: 'error' },
+            { text: "  Give it a minute, or type 'help' for commands that need no AI.", type: 'dim' },
+          ]);
+      } else if (data.error) {
           stream([
             { text: "  Sorry, I couldn't process your request right now.", type: 'error' },
             { text: "  Please try again in a moment, or type 'help' for available commands.", type: 'dim' },
@@ -596,6 +626,7 @@ export default function Terminal() {
           stream(lines);
       }
     } catch (err) {
+      console.error('AI request failed:', err);
       setHistory(prev => prev.filter(line => line.id !== thinkingId));
       stream([
         { text: "  Oops! Something went wrong on my end.", type: 'error' },
@@ -660,10 +691,10 @@ export default function Terminal() {
       className="terminal-wrapper"
       onClick={() => inputRef.current?.focus()}
       style={{
-        border: '1px solid rgba(0,255,65,0.25)',
-        borderRadius: '10px',
+        border: '1px solid var(--term-border)',
+        borderRadius: '16px',   // matches the badge's corner radius at its rendered size
         overflow: 'hidden',
-        boxShadow: '0 0 30px rgba(0,255,65,0.15), 0 8px 32px rgba(0,0,0,0.6)',
+        boxShadow: 'var(--term-shadow)',
         height: '78vh',
         maxWidth: '850px',
         width: '100%',
@@ -675,12 +706,12 @@ export default function Terminal() {
     >
       {/* ── Title bar ── */}
       <div style={{
-        background: '#1a1b2e',
+        background: 'var(--term-titlebar)',
         padding: '10px 16px',
         display: 'flex',
         alignItems: 'center',
         gap: '12px',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        borderBottom: '1px solid var(--term-titlebar-divider)',
         flexShrink: 0,
       }}>
         <div style={{ display: 'flex', gap: '7px' }} aria-hidden="true">
@@ -689,12 +720,12 @@ export default function Terminal() {
           ))}
         </div>
         <div style={{
-          background: 'rgba(0,255,65,0.08)',
-          border: '1px solid rgba(0,255,65,0.2)',
+          background: 'var(--term-tab-bg)',
+          border: '1px solid var(--term-tab-border)',
           borderRadius: '6px 6px 0 0',
           padding: '4px 16px',
           fontSize: '0.72rem',
-          color: '#00ff41',
+          color: 'var(--term-tab-text)',
           letterSpacing: '0.05em',
         }}>
           tharinda@portfolio — PowerShell
@@ -709,7 +740,7 @@ export default function Terminal() {
         aria-atomic="false"
         style={{
           flex: 1,
-          background: '#0d0e1a',
+          background: 'var(--term-bg)',
           padding: '14px 20px',
           overflowY: 'auto',
           display: 'flex',
@@ -780,14 +811,14 @@ export default function Terminal() {
           display: 'flex',
           alignItems: 'center',
           padding: '10px 20px',
-          background: '#0d0e1a',
-          borderTop: '1px solid rgba(255,255,255,0.05)',
+          background: 'var(--term-bg)',
+          borderTop: '1px solid var(--term-input-divider)',
           flexShrink: 0,
           opacity: streaming ? 0.5 : 1,
           transition: 'opacity 0.2s',
         }}
       >
-        <span style={{ color: '#00cfff', marginRight: '8px', whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
+        <span style={{ color: 'var(--term-prompt)', marginRight: '8px', whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
           PS C:\Users\Tharinda\portfolio&gt;
         </span>
         <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
@@ -797,7 +828,7 @@ export default function Terminal() {
               position: 'absolute',
               left: 0,
               pointerEvents: 'none',
-              color: streaming ? 'transparent' : '#ffffff',
+              color: streaming ? 'transparent' : 'var(--term-input)',
               fontFamily: '"Space Mono", monospace',
               fontSize: '0.82rem',
               whiteSpace: 'pre',
@@ -808,8 +839,8 @@ export default function Terminal() {
             {input.slice(0, caretPos)}
             <span style={{ 
               display: 'inline-block',
-              background: streaming ? 'transparent' : '#00ff41',
-              color: streaming ? 'transparent' : '#0d0e1a',
+              background: streaming ? 'transparent' : 'var(--term-caret)',
+              color: streaming ? 'transparent' : 'var(--term-bg)',
               minWidth: '8px',
               animation: streaming ? 'none' : 'term-blink 1s steps(1) infinite'
             }}>

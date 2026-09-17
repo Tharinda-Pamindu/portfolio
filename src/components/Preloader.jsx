@@ -21,7 +21,7 @@ export default function Preloader({ onComplete, isMobile }) {
 
   // Reveal boot lines one by one
   useEffect(() => {
-    const timers = BOOT_LINES.map((line, i) =>
+    const timers = BOOT_LINES.map((line) =>
       setTimeout(() => {
         setVisibleLines(prev => [...prev, line.text]);
       }, line.delay)

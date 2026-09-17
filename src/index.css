@@ -1,10 +1,122 @@
 @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+/* Poppins is only used by the 3D badge's canvas print (src/components/Card3D.jsx), which needs
+   the face to look like a real printed ID card rather than the terminal. Loaded here because
+   canvas text can't request a web font on its own — Card3D waits for it via document.fonts. */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');
 
+/* ============================================================
+   THEME TOKENS — dark is the default; light mode is applied by
+   setting <html data-theme="light"> (see useTheme + index.html)
+   ============================================================ */
 :root {
   --bg-color: #050510;
+  --grid-line: rgba(0, 255, 65, 0.03);
   --text-color: #00ff41;
+  --accent: #00ff41;
+  --heading: #ffffff;
+  /* The header sits over the canvas, so the badge's strap can pass behind the title. A halo in the
+     page colour keeps it readable — dark mode needs it too now that the strap is charcoal, not black,
+     and the CRT scanline overlay (0.3 here vs 0.08 in light) dims the text further. */
+  --heading-halo: 0 0 6px var(--bg-color), 0 0 14px var(--bg-color);
+  --muted: #888888;
+  --muted-2: #aaaaaa;
   --panel-bg: rgba(0, 30, 10, 0.3);
   --border-glow: 0 0 10px rgba(0, 255, 65, 0.5);
+  --footer-bg: rgba(5, 5, 16, 0.8);
+  --scanline-opacity: 0.3;
+
+  --scrollbar-track: rgba(0, 0, 0, 0.5);
+  --scrollbar-track-border: rgba(0, 255, 65, 0.1);
+  --scrollbar-thumb: rgba(0, 255, 65, 0.2);
+  --scrollbar-thumb-border: rgba(0, 255, 65, 0.4);
+  --scrollbar-thumb-hover: rgba(0, 255, 65, 0.5);
+
+  /* Terminal — the chrome shares the 3D badge's palette so the two panes read as one object:
+     CARD_BG / CARD_BODY / CARD_EDGE in src/components/Card3D.jsx. Keep them in step. The neon
+     halo is gone for the same reason the card has none; the green stays in the text. */
+  --term-border: rgba(255, 255, 255, 0.28);
+  --term-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 32px rgba(0, 0, 0, 0.6);
+  --term-titlebar: #16161d;
+  --term-titlebar-divider: rgba(255, 255, 255, 0.06);
+  --term-input-divider: rgba(255, 255, 255, 0.05);
+  --term-tab-bg: rgba(0, 255, 65, 0.08);
+  --term-tab-border: rgba(0, 255, 65, 0.2);
+  --term-tab-text: #00ff41;
+  --term-bg: #0e0e14;        /* = CARD_BG on the badge */
+  --term-prompt: #00cfff;
+  --term-input: #ffffff;
+  --term-caret: #00ff41;
+  --term-system: #8b8fa8;
+  --term-command: #00cfff;
+  --term-output: #ccffd8;
+  --term-header: #ffd700;
+  --term-dim: #4a5568;
+  --term-error: #ff5555;
+  --term-text-thin: 0.45px;   /* see .terminal-wrapper below */
+
+  /* Preloader */
+  --preloader-logo-glow: 0 0 18px rgba(0, 255, 65, 0.8);
+  --preloader-bracket: rgba(0, 255, 65, 0.4);
+  --preloader-log: rgba(0, 255, 65, 0.75);
+  --preloader-pct: rgba(0, 255, 65, 0.5);
+  --preloader-track: rgba(0, 255, 65, 0.12);
+  --preloader-bar-from: #00ff41;
+  --preloader-bar-to: #00cfff;
+  --preloader-bar-glow: 0 0 10px rgba(0, 255, 65, 0.7);
+  --preloader-scanline-opacity: 0.4;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-color: #eceef2;
+  --grid-line: rgba(15, 23, 42, 0.05);
+  --text-color: #077a32;
+  --accent: #0a8f3c;
+  --heading: #0f172a;
+  --muted: #64748b;
+  --muted-2: #475569;
+  --panel-bg: rgba(10, 143, 60, 0.06);
+  --border-glow: 0 0 10px rgba(10, 143, 60, 0.25);
+  --footer-bg: rgba(236, 238, 242, 0.85);
+  --scanline-opacity: 0.08;
+
+  --scrollbar-track: rgba(15, 23, 42, 0.06);
+  --scrollbar-track-border: rgba(15, 23, 42, 0.08);
+  --scrollbar-thumb: rgba(10, 143, 60, 0.25);
+  --scrollbar-thumb-border: rgba(10, 143, 60, 0.4);
+  --scrollbar-thumb-hover: rgba(10, 143, 60, 0.45);
+
+  /* Same neutral chrome in light mode — no green halo, just the edge and the drop shadow */
+  --term-border: rgba(15, 23, 42, 0.18);
+  --term-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 32px rgba(15, 23, 42, 0.12);
+  --term-titlebar: #e2e5eb;
+  --term-titlebar-divider: rgba(15, 23, 42, 0.08);
+  --term-input-divider: rgba(15, 23, 42, 0.07);
+  --term-tab-bg: rgba(10, 143, 60, 0.08);
+  --term-tab-border: rgba(10, 143, 60, 0.3);
+  --term-tab-text: #077a32;
+  --term-bg: #fafbfc;
+  --term-prompt: #0369a1;
+  --term-input: #0f172a;
+  --term-caret: #0a8f3c;
+  --term-system: #64748b;
+  --term-command: #0369a1;
+  --term-output: #14532d;
+  --term-header: #a16207;
+  --term-dim: #6b7280;
+  --term-error: #dc2626;
+  --term-text-thin: 0;
+
+  --preloader-logo-glow: 0 0 18px rgba(10, 143, 60, 0.35);
+  --preloader-bracket: rgba(10, 143, 60, 0.45);
+  --preloader-log: rgba(7, 122, 50, 0.85);
+  --preloader-pct: rgba(7, 122, 50, 0.7);
+  --preloader-track: rgba(10, 143, 60, 0.15);
+  --preloader-bar-from: #0a8f3c;
+  --preloader-bar-to: #0369a1;
+  --preloader-bar-glow: 0 0 10px rgba(10, 143, 60, 0.35);
+  --preloader-scanline-opacity: 0.1;
 }
 
 * {
@@ -19,10 +131,11 @@ body {
   color: var(--text-color);
   overflow: hidden;
   /* Retro CRT effect */
-  background-image: 
-    linear-gradient(rgba(0, 255, 65, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 255, 65, 0.03) 1px, transparent 1px);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 20px 20px;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 /* Custom Webkit Scrollbar */
@@ -30,15 +143,15 @@ body {
   width: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.5);
-  border-left: 1px solid rgba(0, 255, 65, 0.1);
+  background: var(--scrollbar-track);
+  border-left: 1px solid var(--scrollbar-track-border);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 255, 65, 0.2);
-  border: 1px solid rgba(0, 255, 65, 0.4);
+  background: var(--scrollbar-thumb);
+  border: 1px solid var(--scrollbar-thumb-border);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 255, 65, 0.5);
+  background: var(--scrollbar-thumb-hover);
 }
 
 
@@ -65,16 +178,34 @@ body {
 
 .header h1 {
   font-size: 1.8rem;
-  color: #fff;
+  color: var(--heading);
   font-weight: normal;
+  text-shadow: var(--heading-halo);
 }
 .header p {
-  color: #888;
+  color: var(--muted-2);   /* the role line is primary copy — --muted is too dim over the canvas */
   font-size: 0.9rem;
+  text-shadow: var(--heading-halo);
 }
 .header .featured {
   font-size: 0.9rem;
-  color: #aaa;
+  color: var(--muted-2);
+}
+
+/* Light text on a dark background renders visibly heavier than dark text on a light one
+   (antialiasing gamma), which made the dark terminal look bolder at the same font-weight.
+   A hairline stroke in the background colour thins dark-mode glyphs back to match light mode.
+
+   The stroke is written in CSS px but eats into glyphs in DEVICE px, so it over-thins on
+   scaled displays (measured vs light: -11.6% at 1x, but -17.6% at 1.25x, -26.8% at 1.5x and
+   -33.3% at 2x). Scale it down with resolution so every display lands near -10%, which is
+   what actually reads as equal. Light mode keeps 0: `:root[data-theme="light"]` outranks `:root`. */
+@media (min-resolution: 1.25dppx) { :root { --term-text-thin: 0.36px; } }
+@media (min-resolution: 1.5dppx)  { :root { --term-text-thin: 0.3px; } }
+@media (min-resolution: 2dppx)    { :root { --term-text-thin: 0.22px; } }
+
+.terminal-wrapper {
+  -webkit-text-stroke: var(--term-text-thin) var(--term-bg);
 }
 
 /* Footer styling */
@@ -87,15 +218,15 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;   /* the copyright line is long — keep it off the clock on narrow desktops */
   z-index: 10;
-  background: rgba(5,5,16, 0.8);
+  background: var(--footer-bg);
 }
 
-.footer p {
-  color: #00ff41;
-}
+/* Copyright line and the clock read as one footer — same colour for both */
+.footer p,
 .footer span {
-  color: #aaa;
+  color: var(--muted-2);
 }
 
 /* Main panes */
@@ -135,7 +266,7 @@ body {
   background-size: 100% 4px;
   pointer-events: none;
   z-index: 999;
-  opacity: 0.3;
+  opacity: var(--scanline-opacity);
 }
 
 /* Remove default link styles */
@@ -191,15 +322,15 @@ a {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: #050510;
+  background: var(--bg-color);
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 1;
   transition: opacity 0.8s ease;
   background-image:
-    linear-gradient(rgba(0, 255, 65, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 255, 65, 0.03) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 .preloader--fade {
@@ -217,7 +348,7 @@ a {
   background-size: 100% 4px;
   pointer-events: none;
   z-index: 1;
-  opacity: 0.4;
+  opacity: var(--preloader-scanline-opacity);
 }
 .preloader__content {
   position: relative;
@@ -231,13 +362,13 @@ a {
 .preloader__logo {
   font-size: 2.8rem;
   font-weight: 700;
-  color: #00ff41;
+  color: var(--accent);
   letter-spacing: 0.15em;
-  text-shadow: 0 0 18px rgba(0,255,65,0.8);
+  text-shadow: var(--preloader-logo-glow);
   align-self: center;
   margin-bottom: 0.4rem;
 }
-.preloader__logo-bracket { color: rgba(0,255,65,0.4); }
+.preloader__logo-bracket { color: var(--preloader-bracket); }
 .preloader__log {
   width: 100%;
   display: flex;
@@ -245,7 +376,7 @@ a {
   gap: 0.35rem;
   font-size: 0.78rem;
   line-height: 1.5;
-  color: rgba(0,255,65,0.75);
+  color: var(--preloader-log);
   min-height: 140px;
 }
 .preloader__log-line {
@@ -255,11 +386,11 @@ a {
   from { opacity: 0; transform: translateX(-6px); }
   to   { opacity: 1; transform: translateX(0); }
 }
-.preloader__prompt { color: #00ff41; margin-right: 4px; }
+.preloader__prompt { color: var(--accent); margin-right: 4px; }
 .preloader__cursor {
   display: inline-block;
   animation: preloader-blink 0.8s steps(1) infinite;
-  color: #00ff41;
+  color: var(--accent);
 }
 @keyframes preloader-blink {
   0%, 100% { opacity: 1; }
@@ -268,19 +399,19 @@ a {
 .preloader__bar-wrap {
   width: 100%;
   height: 3px;
-  background: rgba(0,255,65,0.12);
+  background: var(--preloader-track);
   border-radius: 2px;
   overflow: hidden;
 }
 .preloader__bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #00ff41, #00cfff);
-  box-shadow: 0 0 10px rgba(0,255,65,0.7);
+  background: linear-gradient(90deg, var(--preloader-bar-from), var(--preloader-bar-to));
+  box-shadow: var(--preloader-bar-glow);
   border-radius: 2px;
   transition: width 0.3s ease;
 }
 .preloader__pct {
   font-size: 0.72rem;
-  color: rgba(0,255,65,0.5);
+  color: var(--preloader-pct);
   letter-spacing: 0.08em;
 }

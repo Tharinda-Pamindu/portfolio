@@ -3,6 +3,8 @@ const Card3D = lazy(() => import('./components/Card3D'));
 import Terminal from './components/Terminal';
 import Preloader from './components/Preloader';
 import { useProfile } from './hooks/useProfile';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 
 const formatDate = () => new Date().toLocaleString("en-US", {
   month: "numeric", day: "numeric", year: "numeric",
@@ -53,7 +55,7 @@ function App() {
         <header className="header" role="banner" aria-label="Site header">
           <div>
             <h1>{profile?.name ?? 'Tharinda Wickramasinghe'}</h1>
-            <p>{profile?.title ?? 'Software Developer'}</p>
+            <p>{profile?.title ?? 'Full-stack Developer and AI/ML Engineer'}</p>
           </div>
         </header>
 
@@ -61,7 +63,8 @@ function App() {
           <main id="main-content" className="pane-left" aria-label="3D ID card">
             <div style={{ position: 'absolute', width: '100%', height: '100%' }}>
               <Suspense fallback={null}>
-                <Card3D />
+                {/* `ready` starts the intro drop once the preloader has finished */}
+                <Card3D started={ready} />
               </Suspense>
             </div>
           </main>
@@ -72,10 +75,16 @@ function App() {
         </aside>
 
         <footer className="footer">
-          <p>tharinda@portfolio:~$</p>
+          <p>Copyright (C) Tharinda Wickramasinghe. All rights reserved.</p>
           <span>{currentDate}</span>
         </footer>
       </div>
+
+      {/* Vercel Web Analytics + Speed Insights. Mounted here in App, NOT in main.jsx or Router.jsx,
+          so /tharinda/admin renders AdminPage without them and never shows up in the dashboard.
+          Both render nothing; off a Vercel deployment their script 404s and nothing breaks. */}
+      <Analytics />
+      <SpeedInsights />
     </>
   );
 }
