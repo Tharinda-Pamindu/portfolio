@@ -201,13 +201,23 @@ function SingleSection({ section, firestore, showToast }) {
   const [editing, setEditing] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
+  // `load` is for the reload after a save. The mount fetch is its own effect with an `alive`
+  // guard, so switching sections mid-request can't write into an unmounted section.
   const load = useCallback(async () => {
     const d = await firestore.loadDocument(section.collection, section.docId);
     setData(d || {});
     setLoaded(true);
   }, [section, firestore]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let alive = true;
+    firestore.loadDocument(section.collection, section.docId).then((d) => {
+      if (!alive) return;
+      setData(d || {});
+      setLoaded(true);
+    });
+    return () => { alive = false; };
+  }, [section, firestore]);
 
   const handleSave = async (_id, newData) => {
     const ok = await firestore.saveDocument(section.collection, section.docId, newData);
@@ -255,13 +265,23 @@ function MultiSection({ section, firestore, showToast }) {
   const [formMode, setFormMode] = useState(null); // null | 'add' | { doc }
   const [deleting, setDeleting] = useState(null);
 
+  // Same split as SingleSection: `load` reloads after a write, the effect below does the mount
+  // fetch with an `alive` guard so a section switch mid-request can't set state after unmount.
   const load = useCallback(async () => {
     const d = await firestore.loadCollection(section.collection);
     setDocs(d);
     setLoaded(true);
   }, [section, firestore]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let alive = true;
+    firestore.loadCollection(section.collection).then((d) => {
+      if (!alive) return;
+      setDocs(d);
+      setLoaded(true);
+    });
+    return () => { alive = false; };
+  }, [section, firestore]);
 
   const handleSave = async (docId, data) => {
     const id = docId || `doc_${Date.now()}`;

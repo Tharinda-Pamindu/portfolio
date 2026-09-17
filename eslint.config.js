@@ -26,4 +26,13 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    // `api/` is Vercel serverless, not browser code: it needs Node globals (`process`) and has
+    // no React in it. Without this override every `process.env` read is reported as no-undef.
+    files: ['api/**/*.js'],
+    languageOptions: {
+      globals: globals.node,
+      sourceType: 'module',
+    },
+  },
 ])

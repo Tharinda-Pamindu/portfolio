@@ -42,36 +42,33 @@ export function useFirestore() {
     }
   }, []);
 
+  /* The two readers below deliberately touch NO state. They are called straight from an effect on
+     mount, and flipping `loading`/`error` there is a synchronous setState inside an effect —
+     cascading renders, and what `react-hooks/set-state-in-effect` reports. Each section already
+     has its own `loaded` flag and spinner, and nothing reads `loading`/`error` for a load, so the
+     shared flags now belong to the writes only (where a save/delete really is one at a time).
+     A failed read logs and returns an empty value, exactly as before. */
+
   /** Load all documents from a collection */
   const loadCollection = useCallback(async (collectionName) => {
-    setLoading(true);
-    setError(null);
     try {
       const snap = await getDocs(collection(db, collectionName));
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     } catch (err) {
       console.error(`Failed to load ${collectionName}:`, err);
-      setError(err.message);
       return [];
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   /** Load a single document */
   const loadDocument = useCallback(async (collectionName, docId) => {
-    setLoading(true);
-    setError(null);
     try {
       const { getDoc } = await import('firebase/firestore');
       const snap = await getDoc(doc(db, collectionName, docId));
       return snap.exists() ? snap.data() : null;
     } catch (err) {
       console.error(`Failed to load ${collectionName}/${docId}:`, err);
-      setError(err.message);
       return null;
-    } finally {
-      setLoading(false);
     }
   }, []);
 
