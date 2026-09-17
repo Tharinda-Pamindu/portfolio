@@ -3,6 +3,8 @@ const Card3D = lazy(() => import('./components/Card3D'));
 import Terminal from './components/Terminal';
 import Preloader from './components/Preloader';
 import { useProfile } from './hooks/useProfile';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 
 const formatDate = () => new Date().toLocaleString("en-US", {
   month: "numeric", day: "numeric", year: "numeric",
@@ -77,6 +79,12 @@ function App() {
           <span>{currentDate}</span>
         </footer>
       </div>
+
+      {/* Vercel Web Analytics + Speed Insights. Mounted here in App, NOT in main.jsx or Router.jsx,
+          so /tharinda/admin renders AdminPage without them and never shows up in the dashboard.
+          Both render nothing; off a Vercel deployment their script 404s and nothing breaks. */}
+      <Analytics />
+      <SpeedInsights />
     </>
   );
 }
