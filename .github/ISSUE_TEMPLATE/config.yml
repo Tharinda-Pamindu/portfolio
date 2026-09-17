@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Tharinda-Pamindu/portfolio/security/advisories/new
+    about: Please report security problems privately, not as a public issue. See SECURITY.md.
+  - name: Question about the project
+    url: https://github.com/Tharinda-Pamindu/portfolio/discussions
+    about: For questions and general chat rather than a bug or a concrete idea.

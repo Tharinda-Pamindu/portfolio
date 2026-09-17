@@ -1,0 +1,76 @@
+name: Bug report
+description: Something on the site is broken or behaving oddly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! Fill in what you can — a rough
+        report is much better than no report.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did you see it?
+      options:
+        - Terminal (commands, output, input)
+        - 3D badge (the card on its lanyard)
+        - Preloader / boot screen
+        - Light / dark theme
+        - Admin panel
+        - AI chat replies
+        - Contact / inquiry form
+        - Build, deploy or setup
+        - Somewhere else
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect instead?
+      placeholder: |
+        I typed `projects` in the terminal and ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the site
+        2. Type `...`
+        3. See the error
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 140 on Windows 11 / Safari on iPhone 15
+    validations:
+      required: true
+
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Which theme were you in?
+      description: A few things (contrast, the badge against the page) only go wrong in one of them.
+      options:
+        - Dark (the default)
+        - Light
+        - Both
+        - Not sure
+    validations:
+      required: false
+
+  - type: textarea
+    id: extras
+    attributes:
+      label: Screenshots or console output
+      description: Screenshots help a lot for anything visual. Console errors help for everything else.
+    validations:
+      required: false
