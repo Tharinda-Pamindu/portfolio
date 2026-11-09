@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { ALLOWED_ORIGINS } from '../lib/allowedOrigins.js';
 
 /* ───── Limits ───── */
 const MAX_PROMPT   = 500;      // characters — there was no cap at all before
@@ -8,12 +9,7 @@ const CONTEXT_TTL  = 5 * 60_000;
 
 // Only our own pages may call this. Anything else gets a 403 — it is not real protection
 // (a header is trivially forged) but it stops the endpoint being used from other sites.
-const ALLOWED_ORIGINS = [
-  'https://tharinda-wickramasinghe.me',
-  'https://www.tharinda-wickramasinghe.me',
-  'http://localhost:5173',
-  'http://localhost:3000',
-];
+// The list is shared with api/admin/session.js.
 
 // Per-instance sliding window. Serverless means several instances can exist, so this is a
 // brake on runaway loops rather than an exact quota — a real limit needs Vercel KV / Upstash.
