@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
-import { PerspectiveCamera, Preload, RoundedBox, useTexture } from '@react-three/drei';
+import { PerspectiveCamera, Preload, RoundedBox, useTexture, PerformanceMonitor } from '@react-three/drei';
 import * as THREE from 'three';
 import { useProfile } from '../hooks/useProfile';
 
@@ -122,7 +122,7 @@ function stepRope(nodes, prev, drag, anchorX, anchorY) {
 
 // ─── Flat Ribbon Geometry (matches real lanyard strap shape) ─────────────────
 const RIBBON_W    = 0.8;   // wide webbing strap
-const RIBBON_SEGS = SEG_COUNT * 4;
+const RIBBON_SEGS = SEG_COUNT * 8;   // 64 cross-sections: the bend near the clasp stays round, not faceted
 const STRAP_LEN   = SEG_COUNT * SEG_LEN;
 
 function buildRibbonGeo() {
@@ -220,7 +220,14 @@ const CRIMP_Y    = CARD_OFFSET + CRIMP_LAP;   // the same height, in the card's 
 const BAIL_Y     = CRIMP_Y - CRIMP_H / 2 - 0.06;
 const SWIVEL_Y   = BAIL_Y - 0.09;
 const BARREL_Y   = BAIL_Y - 0.16;
-const TEX_PX     = 1024 / PRINT_W;            // card-face texture pixels per world unit
+const BASE_TEX_W = 1024;                      // the resolution the face layout below was tuned at
+// Card-face texture width for this screen: 1024 at 1x, up to 2048 at 2x. The card renders at
+// ~400 CSS px wide, so a 1x texture goes soft on a 2x display. Capped at 2048 (25 MB RGBA).
+const faceTexWidth = () =>
+  Math.min(2048, Math.round(BASE_TEX_W * Math.min(2, Math.max(1, window.devicePixelRatio || 1))));
+// The 1500 px portrait covers the 1x face (it draws ~1440 px wide); above that the 2400 px export
+// is used, so the photo is never upscaled into the texture.
+const photoSrcFor = (texW) => `${import.meta.env.BASE_URL}${texW > 1200 ? 'tharinda@2x.webp' : 'tharinda.webp'}`;
 // The portrait is deliberately wider than the card (CARD_W = 2.8), so the shoulders bleed off
 // both edges like the reference and the left one overlaps the brand word.
 const PHOTO_W    = 3.9;                       // portrait width in world units; height follows the source ratio
@@ -269,6 +276,17 @@ function buildHookGeo() {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 96, 0.028, 10, false);
 }
 
+// Same sampling setup for every canvas texture: trilinear mipmaps + the GPU's full anisotropy, so
+// the print stays sharp when the card tilts away from the camera (the badge rests in a 3/4 turn).
+function finishTexture(t, maxAnisotropy) {
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = Math.max(1, maxAnisotropy || 1);
+  t.needsUpdate = true;
+  return t;
+}
+
 // Canvas text can't wait for CSS web fonts on its own — re-render once Poppins is loaded
 function useFontsReady() {
   const [ready, setReady] = useState(() => FONT_FACES.every((f) => document.fonts.check(f)));
@@ -285,9 +303,12 @@ function useFontsReady() {
 
 // Printed card face. Everything is baked into one texture, so it is redrawn
 // when the profile text changes or the web font finishes loading.
-function useCardFaceTexture(photo, name, title, fontsReady) {
+function useCardFaceTexture(photo, name, title, fontsReady, texW, maxAnisotropy) {
   const tex = useMemo(() => {
-    const W = 1024, H = Math.round(PRINT_H * TEX_PX);
+    // Everything below was laid out in 1024-wide texture px; S scales those literals to texW.
+    const S = texW / BASE_TEX_W;
+    const TEX_PX = texW / PRINT_W;                  // texture pixels per world unit
+    const W = texW, H = Math.round(PRINT_H * TEX_PX);
     const family = fontsReady ? FONT : 'monospace';
     const px = (x) => (x + PRINT_W / 2) * TEX_PX;   // world x → canvas x
     const py = (y) => (PRINT_H / 2 - y) * TEX_PX;   // world y → canvas y
@@ -317,7 +338,7 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     ctx.font = `700 100px ${family}`;
     const brandUnitW = Math.max(1, ctx.measureText(BRAND).width);
     // Cap: bigger than this and the cap height no longer clears the baseline offset below
-    const brandSize  = Math.round(Math.min(420, (100 * H * 1.2) / brandUnitW));
+    const brandSize  = Math.round(Math.min(420 * S, (100 * H * 1.2) / brandUnitW));
     const brandStart = (H + (brandSize / 100) * brandUnitW) / 2;   // baseline origin, near the card's foot
     ctx.save();
     // The baseline is the word's right edge once rotated: the caps grow toward the card's left
@@ -359,7 +380,7 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     // still opaque. It is a real line, not a silhouette showing from behind — a filled silhouette
     // washes the whole body green wherever the portrait fades out. Stamping the shape at 8 offsets
     // and punching it back out keeps the line an even width; a scaled-up copy thins toward the centre.
-    const RIM_PX = 6;   // line width in texture px (≈0.6% of the card's width, like the reference)
+    const RIM_PX = Math.round(6 * S);   // line width in texture px (≈0.6% of the card's width, like the reference)
     const rim = document.createElement('canvas');
     rim.width = pw + RIM_PX * 2; rim.height = ph + RIM_PX * 2;
     const rctx = rim.getContext('2d');
@@ -409,7 +430,7 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     const right = px(1.20);              // right margin, mirrored by the gap below the block
     const maxW  = right - px(-0.40);     // the name may run most of the card's width, so it stays
                                          // large instead of shrinking into a narrow right-hand column
-    const TRACK = 3;                     // tracking on the small role line, like a printed label
+    const TRACK = 3 * S;                 // tracking on the small role line, like a printed label
     ctx.textBaseline = 'alphabetic';
     // Largest size ≤ base at which every line fits within maxW
     const fitSize = (lines, weight, base, tracking = 0) => {
@@ -419,9 +440,9 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
       ctx.letterSpacing = '0px';
       return Math.floor(Math.min(base, (base * maxW) / widest));
     };
-    const nameSize   = fitSize([first, last], 700, 92);
-    const topSize    = fitSize([roleTop], 600, 38, TRACK);   // semi-bold: both roles carry weight
-    const bottomSize = fitSize([roleBottom], 700, 56);
+    const nameSize   = fitSize([first, last], 700, 92 * S);
+    const topSize    = fitSize([roleTop], 600, 38 * S, TRACK);   // semi-bold: both roles carry weight
+    const bottomSize = fitSize([roleBottom], 700, 56 * S);
 
     // The role sits in a solid accent block with black type — the card's one loud element, so the
     // name above it stays white and the green isn't competing with itself.
@@ -464,7 +485,7 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
 
     ctx.fillStyle = ACCENT;
     ctx.beginPath();
-    ctx.roundRect(blockX, blockTop, blockW, blockBottom - blockTop, 8);
+    ctx.roundRect(blockX, blockTop, blockW, blockBottom - blockTop, 8 * S);
     ctx.fill();
 
     ctx.textAlign = 'left';
@@ -488,23 +509,23 @@ function useCardFaceTexture(photo, name, title, fontsReady) {
     ctx.beginPath();
     ctx.roundRect(0, 0, W, H, cornerR);
     ctx.strokeStyle = CARD_EDGE;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 6 * S;
     ctx.stroke();
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }, [photo, name, title, fontsReady]);
+    return finishTexture(t, maxAnisotropy);
+  }, [photo, name, title, fontsReady, texW, maxAnisotropy]);
   useEffect(() => () => tex.dispose(), [tex]);
   return tex;
 }
 
 // Lanyard strap: black webbing with the brand word printed large along it
-function useStrapTexture(fontsReady) {
+function useStrapTexture(fontsReady, texW, maxAnisotropy) {
   const tex = useMemo(() => {
-    // One tile = strap width × 8 widths of length, so glyphs keep their proportions
-    const W = 256, H = 2048;
+    // One tile = strap width × 8 widths of length, so glyphs keep their proportions.
+    // 256 px across at 1x, 512 on high-DPR screens (the strap is ~80 CSS px wide on screen).
+    const W = texW >= 1536 ? 512 : 256, H = W * 8, S = W / 256;
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
@@ -526,13 +547,13 @@ function useStrapTexture(fontsReady) {
 
     // Stitched hems along both edges — the two bright lines are what make a lanyard read on black
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(9, 0, 3, H);
-    ctx.fillRect(W - 12, 0, 3, H);
+    ctx.fillRect(9 * S, 0, 3 * S, H);
+    ctx.fillRect(W - 12 * S, 0, 3 * S, H);
 
     // Text runs top → bottom with letter tops facing the strap's right edge
-    ctx.translate(W / 2, 40);
+    ctx.translate(W / 2, 40 * S);
     ctx.rotate(Math.PI / 2);
-    ctx.font = `700 230px ${fontsReady ? FONT : 'monospace'}`;
+    ctx.font = `700 ${230 * S}px ${fontsReady ? FONT : 'monospace'}`;
     ctx.textBaseline = 'middle';
     ctx.fillStyle = ACCENT;
     ctx.fillText(BRAND, 0, 0);
@@ -543,15 +564,14 @@ function useStrapTexture(fontsReady) {
     t.flipY = false;   // v = 0 at the anchor, so the print starts at the top of the tile
     t.repeat.set(1, STRAP_LEN / (RIBBON_W * (H / W)));
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }, [fontsReady]);
+    return finishTexture(t, maxAnisotropy);
+  }, [fontsReady, texW, maxAnisotropy]);
   useEffect(() => () => tex.dispose(), [tex]);
   return tex;
 }
 
 // Woven webbing bump map
-function useFabricTexture() {
+function useFabricTexture(maxAnisotropy) {
   const tex = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
@@ -581,33 +601,38 @@ function useFabricTexture() {
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(1, 25); // Scale repetition tightly along the strap
-    return t;
-  }, []);
+    return finishTexture(t, maxAnisotropy);   // bump data: no colorSpace, just the filtering
+  }, [maxAnisotropy]);
   useEffect(() => () => tex.dispose(), [tex]);
   return tex;
 }
 
 // ─── Badge ────────────────────────────────────────────────────────────────────
-function Badge({ started }) {
+function Badge({ started, reducedMotion }) {
   const { data: profile } = useProfile();
   const fontsReady = useFontsReady();
-  const photo      = useTexture(`${import.meta.env.BASE_URL}tharinda.webp`);
-  const faceTex    = useCardFaceTexture(photo.image, profile?.name, profile?.title, fontsReady);
-  const strapTex   = useStrapTexture(fontsReady);
-  const fabricTex  = useFabricTexture();
+  const gl         = useThree((state) => state.gl);
+  const maxAniso   = useMemo(() => gl.capabilities.getMaxAnisotropy(), [gl]);
+  const texW       = useMemo(() => faceTexWidth(), []);
+  const photo      = useTexture(photoSrcFor(texW));
+  const faceTex    = useCardFaceTexture(photo.image, profile?.name, profile?.title, fontsReady, texW, maxAniso);
+  const strapTex   = useStrapTexture(fontsReady, texW, maxAniso);
+  const fabricTex  = useFabricTexture(maxAniso);
   const cardGeo    = useMemo(() => buildCardGeo(), []);
   const hookGeo    = useMemo(() => buildHookGeo(), []);
 
-  // Physics nodes
-  const pos         = useRef(initNodes());
-  const prevPos     = useRef(initNodes());
+  // Physics nodes. With prefers-reduced-motion the badge starts hanging at rest — no intro drop.
+  const restStart   = reducedMotion ? ANCHOR_Y : undefined;
+  const pos         = useRef(initNodes(restStart));
+  const prevPos     = useRef(initNodes(restStart));
   const accumulator = useRef(0);
   const dragging    = useRef(false);
   const lastPt      = useRef({ x: 0, y: 0 });
   const grabOffset  = useRef({ x: 0, y: 0 });
+  const dragTarget  = useRef({ x: 0, y: 0 });   // reused every frame — no allocation in useFrame
   const yaw         = useRef(REST_YAW);
   const pitch       = useRef(REST_PITCH);
-  const dropT       = useRef(0);
+  const dropT       = useRef(reducedMotion ? DROP_DELAY + DROP_TIME : 0);
 
   // Refs for 3D objects
   const strapMeshRef = useRef();
@@ -618,7 +643,8 @@ function Badge({ started }) {
   // Flat ribbon geometry + curve — mutated each frame (never recreated)
   const strapGeo = useMemo(() => buildRibbonGeo(), []);
   const curvePts = useMemo(() => initNodes().slice(0, TIP + 1).map(n => new THREE.Vector3(n.x, n.y, n.z)), []);
-  const curve    = useMemo(() => new THREE.CatmullRomCurve3(curvePts), [curvePts]);
+  // 'chordal' parametrises by segment length, so an unevenly stretched rope still bends smoothly
+  const curve    = useMemo(() => new THREE.CatmullRomCurve3(curvePts, false, 'chordal'), [curvePts]);
   const _tip     = useMemo(() => new THREE.Vector3(), []);
   const _card    = useMemo(() => new THREE.Vector3(), []);
   const _lastSeg = useMemo(() => new THREE.Vector3(), []);   // rope node above the tip
@@ -663,11 +689,10 @@ function Badge({ started }) {
       const vp   = state.viewport.getCurrentViewport(state.camera);
       const ndcX =  ((lastPt.current.x - rect.left) / rect.width)  * 2 - 1;
       const ndcY = -((lastPt.current.y - rect.top)  / rect.height) * 2 + 1;
-      drag = {
-        x: (ndcX * vp.width  / 2) / GROUP_SCALE - grabOffset.current.x,
-        // Clamped so the card can't be hauled above its own hook
-        y: Math.min((ndcY * vp.height / 2) / GROUP_SCALE - grabOffset.current.y, MAX_DRAG_Y),
-      };
+      drag = dragTarget.current;
+      drag.x = (ndcX * vp.width  / 2) / GROUP_SCALE - grabOffset.current.x;
+      // Clamped so the card can't be hauled above its own hook
+      drag.y = Math.min((ndcY * vp.height / 2) / GROUP_SCALE - grabOffset.current.y, MAX_DRAG_Y);
     }
 
     // Intro: the hook starts above the frame and eases down, so the badge drops in and settles
@@ -762,13 +787,18 @@ function Badge({ started }) {
       {/* Black webbing strap — geometry mutated each frame to bend and twist */}
       <mesh ref={strapMeshRef}>
         <primitive object={strapGeo} attach="geometry" />
-        <meshStandardMaterial
+        <meshPhysicalMaterial
           map={strapTex}
           roughness={0.8}        // not fully matte: the fill lights need something to catch, or the
                                  // strap reads as a flat silhouette against a dark page
           metalness={0}
           bumpMap={fabricTex}
           bumpScale={0.018}      // keep the weave subtle so it doesn't swallow the print
+          // Fabric sheen: the soft grazing-angle lift woven nylon has. Low and rough on purpose —
+          // it is cloth catching light, not a reflection, and the badge still has no glare.
+          sheen={0.35}
+          sheenRoughness={0.85}
+          sheenColor="#3a3a46"
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -837,12 +867,29 @@ function Badge({ started }) {
 
 // ─── Canvas ───────────────────────────────────────────────────────────────────
 export default function Card3D({ started = true }) {
+  // Render at the device's pixel ratio (capped at 2), and only step down to 1x if the frame rate
+  // actually falls and stays there — PerformanceMonitor averages over several seconds, so a
+  // single hitch doesn't blur the badge. Back up again when it recovers.
+  const maxDpr = Math.min(2, Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1));
+  const [dpr, setDpr] = useState(maxDpr);
+  const reducedMotion = useMemo(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    [],
+  );
   return (
     <Canvas
       flat                                   // no tone mapping — keeps the neon print and B/W photo true
+      dpr={dpr}
+      gl={{ antialias: true, powerPreference: 'high-performance', alpha: true }}
       camera={{ position: [0, 0, 6.25], fov: 50 }}
       style={{ touchAction: 'pan-y' }}
     >
+      <PerformanceMonitor
+        onDecline={() => setDpr(1)}
+        onIncline={() => setDpr(maxDpr)}
+        flipflops={3}                        // after 3 up/down swings, settle low for good
+        onFallback={() => setDpr(1)}
+      />
       <ResponsiveCamera />
       {/* Flat, even light only: no shadows, no environment reflections, no glare on the card.
           Just enough directional fill for the bevelled edge and the clasp to read as solid. */}
@@ -851,7 +898,7 @@ export default function Card3D({ started = true }) {
       <directionalLight position={[-4, 1, 4]} intensity={0.25} />
 
       <React.Suspense fallback={null}>
-        <Badge started={started} />
+        <Badge started={started} reducedMotion={reducedMotion} />
         <Preload all />
       </React.Suspense>
     </Canvas>
