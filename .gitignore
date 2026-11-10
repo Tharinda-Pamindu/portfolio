@@ -25,3 +25,6 @@ dist-ssr
 .env 
 CLAUDE.md
 firestore.rules
+
+# Local profile image artwork and render sources
+/profile_pic/
