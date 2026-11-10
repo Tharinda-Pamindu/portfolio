@@ -237,6 +237,10 @@ const PHOTO_X    = 0.15;                      // centred a little right of the c
 const PHOTO_TOP  = 1.45;                      // top edge, just below the punched hole
 const METAL      = { color: '#2f3238', metalness: 0.45, roughness: 0.42 };  // black hardware, light enough to still read
 const EYELET     = { color: '#cfd4dc', metalness: 0.5, roughness: 0.35 };   // silver rings (strap end + card hole)
+// Strap clip plate: brushed silver, like the owner's reference. There is no environment map in this
+// scene (by design), so a high metalness would have nothing to reflect and go dark — it stays low
+// and the colour itself carries the silver.
+const CLIP       = { color: '#b4bac4', metalness: 0.3, roughness: 0.48 };
 
 // Cheap deterministic noise in [0, 1) — keeps textures identical on every render
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
@@ -851,12 +855,13 @@ function Badge({ started, reducedMotion }) {
           at whatever angle it likes below the swivel. Parenting it to the card instead made the
           plate tear away from the strap's end as soon as the card was dragged. */}
       <group ref={crimpRef} rotation-order="ZYX">
-        <RoundedBox args={[CRIMP_W, CRIMP_H, CRIMP_D]} radius={0.025} smoothness={4} position={[0, CRIMP_LAP, 0]}>
-          <meshStandardMaterial {...METAL} />
+        <RoundedBox args={[CRIMP_W, CRIMP_H, CRIMP_D]} radius={0.04} smoothness={5} position={[0, CRIMP_LAP, 0]}>
+          <meshStandardMaterial {...CLIP} />
         </RoundedBox>
+        {/* Dark rivet, so it still reads against the silver plate */}
         <mesh position={[0, CRIMP_LAP - 0.02, CRIMP_D / 2 + 0.01]}>
           <torusGeometry args={[0.05, 0.016, 10, 24]} />
-          <meshStandardMaterial {...EYELET} />
+          <meshStandardMaterial {...METAL} />
         </mesh>
       </group>
 
