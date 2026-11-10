@@ -50,6 +50,7 @@ function App() {
       </a>
 
       <div className="app-container" style={{ opacity: ready ? 1 : 0, transition: 'opacity 0.5s ease' }}>
+        <div className="grain" aria-hidden="true"></div>
         <div className="scanlines" aria-hidden="true"></div>
         
         <header className="header" role="banner" aria-label="Site header">
