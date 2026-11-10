@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CARD_H, CARD_W, LanyardSim, STRAP_JOINTS } from './physics';
-import { loadFonts, loadImage, paintBack, paintFront, paintGrain, paintStrap, paintWeave, type ArtContent } from './art';
+import { loadFonts, loadImage, paintBack, paintFront, paintGrain, paintStrap, type ArtContent } from './art';
+import { createStrap, PRINT_LEAD } from './strap';
 
 /* ───── Lanyard engine ─────
    Plain three.js: one renderer, one scene, one requestAnimationFrame loop that only runs while
@@ -43,7 +44,6 @@ export interface LanyardHandle {
 }
 
 const CAM_DIST   = 9;
-const RIB_SEGS   = 48;
 const CARD_DEPTH = 0.03;
 const BEVEL      = 0.008;
 const SLOT_W     = 0.34, SLOT_H = 0.07, SLOT_Y = CARD_H / 2 - 0.17;
@@ -142,15 +142,6 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
   const frontMat = track(new THREE.MeshPhysicalMaterial(faceParams));
   const backMat = track(new THREE.MeshPhysicalMaterial(faceParams));
   const bodyMat = track(new THREE.MeshPhysicalMaterial({ color: 0x0b0b0b, roughness: 0.5, clearcoat: opts.finish === 'matte' ? 0 : 0.6 }));
-  const strapMat = track(new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, roughness: 0.88, metalness: 0, side: THREE.DoubleSide,
-    sheen: 1, sheenRoughness: 0.55, sheenColor: new THREE.Color(0x8a8a8a),
-  }));
-  const weave = canvasTex(paintWeave(), false);
-  weave.wrapS = weave.wrapT = THREE.RepeatWrapping;
-  strapMat.bumpMap = weave;
-  strapMat.bumpScale = 0.6;
-
   // ── Card ──
   const radius = Math.max(0.01, opts.cornerRadius / ppu);
   const card = new THREE.Group();
@@ -190,21 +181,15 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
   rivet.rotation.x = Math.PI / 2; rivet.position.y = 0.155;
   clamp.add(clampBox, clampLoop, rivet);
 
-  // ── Strap ribbon ──
-  const ribGeo = track(new THREE.BufferGeometry());
-  const ribPos = new Float32Array((RIB_SEGS + 1) * 2 * 3);
-  const ribUv = new Float32Array((RIB_SEGS + 1) * 2 * 2);
-  const ribIdx: number[] = [];
-  for (let i = 0; i <= RIB_SEGS; i++) {
-    const t = i / RIB_SEGS;
-    ribUv.set([0, 1 - t, 1, 1 - t], i * 4);
-    if (i < RIB_SEGS) { const b = i * 2; ribIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
-  }
-  ribGeo.setAttribute('position', new THREE.BufferAttribute(ribPos, 3).setUsage(THREE.DynamicDrawUsage));
-  ribGeo.setAttribute('uv', new THREE.BufferAttribute(ribUv, 2));
-  ribGeo.setIndex(ribIdx);
-  const ribbon = new THREE.Mesh(ribGeo, strapMat);
-  ribbon.frustumCulled = false;
+  // ── Strap (ribbon + fold over the pin) — see strap.ts ──
+  // Fewer curve samples, a 2048px print and no normal map on modest hardware
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const lowEnd = (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+  const strap = createStrap({
+    width: strapW, length: opts.strapLength / ppu, color: opts.strapColor, accent: opts.accent,
+    lowEnd, maxAnisotropy: maxAniso, track,
+  });
+  const ribbon = strap.ribbon, fold = strap.fold;
 
   // ── Rod + fold at the anchor ──
   const rod = new THREE.Group();
@@ -214,14 +199,6 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
   const capL = new THREE.Mesh(capGeo, metal), capR = new THREE.Mesh(capGeo, metal);
   capL.position.x = -(strapW + 0.5) / 2; capR.position.x = (strapW + 0.5) / 2;
   rod.add(rodBar, capL, capR);
-  const fold = new THREE.Group();
-  const foldWrap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.046, 0.046, strapW, 18)), strapMat);
-  foldWrap.rotation.z = Math.PI / 2;
-  const foldTail = new THREE.Mesh(track(new THREE.BoxGeometry(strapW, 0.2, 0.05)), strapMat);
-  foldTail.position.y = -0.12;
-  const stitch = new THREE.Mesh(track(new THREE.BoxGeometry(strapW * 0.86, 0.012, 0.056)), track(new THREE.MeshStandardMaterial({ color: opts.accent, roughness: 0.8 })));
-  stitch.position.y = -0.19;
-  fold.add(foldWrap, foldTail, stitch);
 
   const hanging = new THREE.Group();      // everything that is hidden until the intro starts
   hanging.add(card, clamp, ribbon);
@@ -231,7 +208,7 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
   // ── Simulation ──
   const sim = new LanyardSim({ gravity: opts.gravity, damping: opts.damping, elasticity: opts.elasticity, breeze: opts.breeze });
   sim.setStrapLength(opts.strapLength / ppu);
-  let liveBreeze = opts.breeze;
+  let liveBreeze = opts.breeze, liveDamping = opts.damping;
   let hold = opts.hold;
   const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
@@ -257,27 +234,20 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
   };
 
   // ── Per-frame sync: physics → meshes ──
-  const pts: THREE.Vector3[] = Array.from({ length: STRAP_JOINTS + 3 }, () => new THREE.Vector3());
-  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-  const samples: THREE.Vector3[] = Array.from({ length: RIB_SEGS + 1 }, () => new THREE.Vector3());
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
-  const VIEW = new THREE.Vector3(0, 0, 1), DOWN = new THREE.Vector3(0, -1, 0);
+  const VIEW = new THREE.Vector3(0, 0, 1);
   const m4 = new THREE.Matrix4();
   const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => new THREE.Vector3(x * CARD_W / 2, y * CARD_H / 2, 0));
   let lastClip = '';
 
-  const sync = () => {
+  const sync = (dt = 0) => {
     card.position.copy(sim.pos);
     card.quaternion.copy(sim.quat);
 
-    // Strap path: anchor → joints → ring top → a little way into the clamp
     const attach = sim.attachWorld(v1);
     const lastJ = sim.joints[STRAP_JOINTS];
     const endDir = v2.subVectors(lastJ, attach);
     if (endDir.lengthSq() < 1e-8) endDir.set(0, 1, 0); else endDir.normalize();
-    for (let i = 0; i <= STRAP_JOINTS; i++) pts[i].copy(sim.joints[i]);
-    pts[STRAP_JOINTS + 1].copy(attach).addScaledVector(endDir, 0.2);
-    pts[STRAP_JOINTS + 2].copy(attach).addScaledVector(endDir, 0.1);
 
     // Clamp: its up axis follows the strap's last stretch, its face turns with the card
     const right = v3.set(1, 0, 0).applyQuaternion(sim.quat);
@@ -288,25 +258,8 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
     clamp.quaternion.setFromRotationMatrix(m4);
     clamp.position.copy(attach);
 
-    // Fold at the rod tilts with the strap's first stretch
-    v4.subVectors(sim.joints[1], sim.anchor);
-    if (v4.lengthSq() > 1e-8) fold.quaternion.setFromUnitVectors(DOWN, v4.normalize());
-
-    // Ribbon: faces the camera at the top, and carries the card's twist down its length
-    for (let i = 0; i <= RIB_SEGS; i++) curve.getPoint(i / RIB_SEGS, samples[i]);
-    for (let i = 0; i <= RIB_SEGS; i++) {
-      const t = i / RIB_SEGS;
-      const tan = v1.subVectors(samples[Math.min(RIB_SEGS, i + 1)], samples[Math.max(0, i - 1)]).normalize();
-      const side = v2.crossVectors(tan, VIEW);
-      if (side.lengthSq() < 1e-6) side.set(-1, 0, 0); else side.normalize();
-      // tan runs downward, so tan × view points to screen-left; flip to get +x at rest
-      side.multiplyScalar(-1).applyAxisAngle(tan, -sim.yaw * t * t * (3 - 2 * t)).multiplyScalar(strapW / 2);
-      const p = samples[i], b = i * 6;
-      ribPos[b] = p.x - side.x; ribPos[b + 1] = p.y - side.y; ribPos[b + 2] = p.z - side.z;
-      ribPos[b + 3] = p.x + side.x; ribPos[b + 4] = p.y + side.y; ribPos[b + 5] = p.z + side.z;
-    }
-    ribGeo.attributes.position.needsUpdate = true;
-    ribGeo.computeVertexNormals();
+    // Strap: drawn through the joints, into the clamp, carrying the card's twist
+    strap.update(dt, sim.joints, attach, endDir, right, sim.yaw, reduced ? 0 : 1);
 
     // Hit area = the card's projected outline
     let poly = '';
@@ -332,6 +285,7 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
     last = now;
     if (started) {
       sim.params.breeze = breezeNow();
+      sim.params.damping = liveDamping * (reduced ? 3 : 1);   // reduced motion: a much shorter swing
       sim.step(dt);
       if (introClip) {
         // Stop clipping at the divider once the whole card has fallen clear of it
@@ -340,10 +294,10 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
         if (top < sim.anchor.y - 0.05) { introClip = false; renderer.clippingPlanes = []; }
       }
     }
-    sync();
+    sync(dt);
     renderer.render(scene, camera);
     // With no breeze the scene comes to a true rest and the loop stops until something wakes it
-    if (started && !dragging && breezeNow() === 0 && sim.energy() < 2e-4) {
+    if (started && !dragging && breezeNow() === 0 && sim.energy() < 2e-4 && strap.energy() < 1e-5) {
       restTime += dt;
       if (restTime > 0.5) { awake = false; return; }
     } else restTime = 0;
@@ -371,6 +325,7 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
         requestAnimationFrame(() => { canvas.style.opacity = '1'; });
       }
     }
+    strap.snap(sim.joints);
     lastClip = '';
     wake();
   };
@@ -465,14 +420,13 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
     backMat.map = canvasTex(backImg ?? paintBack(opts));
     let aspect = 8;
     if (strapImg) aspect = strapImg.naturalHeight / Math.max(1, strapImg.naturalWidth);
-    const strapSrc = strapImg ?? (() => { const s = paintStrap(opts, opts.strapColor); aspect = s.aspect; return s.canvas; })();
-    const strapTex = canvasTex(strapSrc);
-    strapTex.wrapS = strapTex.wrapT = THREE.RepeatWrapping;
-    const reps = sim.strapLength / (strapW * aspect);
-    strapTex.repeat.set(1, reps);
-    weave.repeat.set(6, Math.max(1, (sim.strapLength / strapW) * 6));
-    strapMat.map = strapTex;
-    frontMat.needsUpdate = backMat.needsUpdate = strapMat.needsUpdate = true;
+    const strapSrc = strapImg ?? (() => {
+      const s = paintStrap(opts, opts.strapColor, lowEnd ? 2048 : 4096, PRINT_LEAD / strapW);
+      aspect = s.aspect;
+      return s.canvas;
+    })();
+    strap.setPrint(strapSrc, aspect);
+    frontMat.needsUpdate = backMat.needsUpdate = true;
     ready = true;
     sync();
     renderer.render(scene, camera);      // the rod is visible even before the card drops
@@ -482,7 +436,7 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
   return {
     setLive(o) {
       sim.params.gravity = o.gravity;
-      sim.params.damping = o.damping;
+      liveDamping = o.damping;
       sim.params.elasticity = o.elasticity;
       liveBreeze = o.breeze;
       hold = o.hold;

@@ -260,44 +260,64 @@ export function paintBack(content: ArtContent): HTMLCanvasElement {
   return c;
 }
 
-/** Strap print. Returns the tile and its length/width ratio, so the engine can repeat it unstretched. */
-export function paintStrap(content: ArtContent, color: string): { canvas: HTMLCanvasElement; aspect: number } {
-  const W = 128;
+/** Strap print: matte webbing with the text printed INTO the weave, stitched hems, no glow.
+    `tileLen` is the tile's length in px (4096, or 2048 on low-end devices); `leadWidths` is the
+    blank run before the first letter, in strap widths, so the print starts clear of the fold.
+    Returns the tile and its length/width ratio, so the engine can repeat it unstretched. */
+export function paintStrap(
+  content: ArtContent, color: string, tileLen = 4096, leadWidths = 1,
+): { canvas: HTMLCanvasElement; aspect: number } {
+  const W = tileLen >= 4096 ? 256 : 128, S = W / 128;
   const text = [content.name, ...content.roles].join('   •   ').toUpperCase() + '   •   ';
-  const [probe, pctx] = makeCanvas(8, 8);
-  void probe;
-  let size = 46;
+  const lead = Math.round(leadWidths * W);
+  const [, pctx] = makeCanvas(8, 8);
+  let size = Math.round(46 * S);
   pctx.font = `700 ${size}px ${DISPLAY}`;
   let len = pctx.measureText(text).width;
-  if (len > 2048) { size = Math.floor((size * 2048) / len); pctx.font = `700 ${size}px ${DISPLAY}`; len = pctx.measureText(text).width; }
-  const H = Math.max(256, Math.ceil(len));
+  // Never clip the text to make it fit: shrink the type until one full run fits the tile
+  if (lead + len > tileLen) {
+    size = Math.floor((size * (tileLen - lead)) / len);
+    pctx.font = `700 ${size}px ${DISPLAY}`;
+    len = pctx.measureText(text).width;
+  }
+  const H = Math.min(tileLen, Math.max(256, Math.ceil(lead + len)));
   const [c, ctx] = makeCanvas(W, H);
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, W, H);
-  // Woven ribs across the strap + a soft sheen down the middle
-  for (let y = 0; y < H; y += 4) {
-    ctx.fillStyle = `rgba(255,255,255,${0.035 + hash(y) * 0.03})`;
-    ctx.fillRect(0, y, W, 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(0, y + 2, W, 2);
-  }
-  const sheen = ctx.createLinearGradient(0, 0, W, 0);
-  sheen.addColorStop(0, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.5, 'rgba(255,255,255,0.07)');
-  sheen.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, W, H);
-  // Stitched hems
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fillRect(7, 0, 2, H);
-  ctx.fillRect(W - 9, 0, 2, H);
-  // The print, running along the strap
-  ctx.translate(W / 2, 0);
+
+  // The print goes down first…
+  ctx.save();
+  ctx.translate(W / 2, lead);
   ctx.rotate(Math.PI / 2);
   ctx.font = `700 ${size}px ${DISPLAY}`;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = content.accent;
-  ctx.fillText(text, 0, 2);
+  ctx.fillText(text, 0, 2 * S);
+  ctx.restore();
+
+  // …and the weave is drawn over it, so the ink sits in the fabric instead of floating on top
+  const rib = 4 * S;
+  for (let y = 0; y < H; y += rib) {
+    ctx.fillStyle = `rgba(255,255,255,${0.03 + hash(y) * 0.025})`;
+    ctx.fillRect(0, y, W, rib / 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.26)';
+    ctx.fillRect(0, y + rib / 2, W, rib / 2);
+  }
+  for (let x = 0; x < W; x += 8 * S) {           // warp threads
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(x, 0, S, H);
+  }
+  // Slightly denser hems with a row of stitches just inside each
+  const hem = Math.round(W * 0.07);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(0, 0, hem, H);
+  ctx.fillRect(W - hem, 0, hem, H);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  const sx = Math.round(W * 0.1), sw = Math.max(1, Math.round(1.5 * S)), sl = 7 * S, gap = 12 * S;
+  for (let y = 0; y < H; y += gap) {
+    ctx.fillRect(sx, y, sw, sl);
+    ctx.fillRect(W - sx - sw, y, sw, sl);
+  }
   return { canvas: c, aspect: H / W };
 }
 
@@ -314,16 +334,23 @@ export function paintGrain(): HTMLCanvasElement {
   return c;
 }
 
-/** Tiling weave height map for the strap. */
-export function paintWeave(): HTMLCanvasElement {
+/** Tiling tangent-space normal map of the weave: ribs across the strap, finer warp threads along it. */
+export function paintWeaveNormal(): HTMLCanvasElement {
   const N = 64;
   const [c, ctx] = makeCanvas(N, N);
-  ctx.fillStyle = '#808080';
-  ctx.fillRect(0, 0, N, N);
-  for (let y = 0; y < N; y += 4) {
-    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(0, y, N, 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';       ctx.fillRect(0, y + 2, N, 2);
+  const height = (x: number, y: number) =>
+    0.5 + 0.38 * Math.sin((y / 4) * Math.PI * 2) + 0.12 * Math.sin((x / 8) * Math.PI * 2);
+  const img = ctx.createImageData(N, N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const dx = height(x + 1, y) - height(x - 1, y), dy = height(x, y + 1) - height(x, y - 1);
+      const inv = 1 / Math.hypot(dx, dy, 1), i = (y * N + x) * 4;
+      img.data[i]     = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+      img.data[i + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
+      img.data[i + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      img.data[i + 3] = 255;
+    }
   }
-  for (let x = 0; x < N; x += 8) { ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x, 0, 2, N); }
+  ctx.putImageData(img, 0, 0);
   return c;
 }

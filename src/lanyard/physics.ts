@@ -25,6 +25,7 @@ const HARD_STRETCH = 1.45;     // beyond this the strap stops being elastic
 const COLLIDE_HZ   = 0.07;     // half-thickness of the card as the strap sees it
 const MAX_SPEED    = 40;
 const MAX_SPIN     = 28;
+const STRAP_DAMPING = 2.6;     // per second, on top of the air damping (≈3 in total by default)
 const TORSION_K    = 3.2;      // the strap resisting being wound up
 const TORSION_C    = 0.75;
 
@@ -238,7 +239,7 @@ export class LanyardSim {
     for (let i = 1; i <= JOINTS; i++) {
       const v = this.jVel[i];
       v.y -= gravity * h;
-      v.multiplyScalar(Math.exp(-(damping + 1.2) * h));
+      v.multiplyScalar(Math.exp(-(damping + STRAP_DAMPING) * h));   // webbing sheds motion fast
       this.jPrev[i].copy(this.joints[i]);
       this.joints[i].addScaledVector(v, h);
     }
