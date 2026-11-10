@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CARD_H, CARD_W, LanyardSim, STRAP_JOINTS } from './physics';
 import { loadFonts, loadImage, paintBack, paintFront, paintGrain, paintStrap, type ArtContent } from './art';
 import { createStrap, PRINT_LEAD } from './strap';
@@ -172,7 +173,11 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
 
   // ── Clamp (rides the strap's end) ──
   const clamp = new THREE.Group();
-  const clampBox = new THREE.Mesh(track(new THREE.BoxGeometry(strapW + 0.07, 0.17, 0.055)), metal);
+  // A rounded, brushed plate: rougher than the ring so it reads as grey metal, not a white mirror
+  const clampMat = track(new THREE.MeshStandardMaterial({
+    color: new THREE.Color(opts.metalColor).multiplyScalar(0.7), metalness: 0.85, roughness: 0.6,
+  }));
+  const clampBox = new THREE.Mesh(track(new RoundedBoxGeometry(strapW + 0.09, 0.2, 0.06, 4, 0.035)), clampMat);
   clampBox.position.y = 0.155;
   const clampLoop = new THREE.Mesh(track(new THREE.TorusGeometry(0.045, 0.012, 8, 24)), metal);
   clampLoop.position.y = 0.035;

@@ -271,15 +271,18 @@ export function paintStrap(
   const text = [content.name, ...content.roles].join('   •   ').toUpperCase() + '   •   ';
   const lead = Math.round(leadWidths * W);
   const [, pctx] = makeCanvas(8, 8);
-  // Type sits at under a quarter of the strap's width, with clear margins to the hems, the way
-  // lanyards are printed — and small enough that the whole name fits between the pin and the clamp.
-  let size = Math.round(30 * S);
-  pctx.font = `700 ${size}px ${DISPLAY}`;
+  // Bold monospace capitals, about a third of the strap's width, openly tracked — the look of a
+  // printed event lanyard. The run simply repeats; it is fine for the clamp to cut a word.
+  let size = Math.round(44 * S);
+  const track = (px: number) => `${(px * 0.1).toFixed(1)}px`;
+  pctx.font = `700 ${size}px ${MONO}`;
+  pctx.letterSpacing = track(size);
   let len = pctx.measureText(text).width;
   // Never clip the text to make it fit: shrink the type until one full run fits the tile
   if (lead + len > tileLen) {
     size = Math.floor((size * (tileLen - lead)) / len);
-    pctx.font = `700 ${size}px ${DISPLAY}`;
+    pctx.font = `700 ${size}px ${MONO}`;
+    pctx.letterSpacing = track(size);
     len = pctx.measureText(text).width;
   }
   const H = Math.min(tileLen, Math.max(256, Math.ceil(lead + len)));
@@ -291,7 +294,8 @@ export function paintStrap(
   ctx.save();
   ctx.translate(W / 2, lead);
   ctx.rotate(Math.PI / 2);
-  ctx.font = `700 ${size}px ${DISPLAY}`;
+  ctx.font = `700 ${size}px ${MONO}`;
+  ctx.letterSpacing = track(size);
   ctx.textBaseline = 'middle';
   ctx.fillStyle = content.accent;
   ctx.fillText(text, 0, 2 * S);
@@ -309,13 +313,13 @@ export function paintStrap(
     ctx.fillStyle = 'rgba(0,0,0,0.12)';
     ctx.fillRect(x, 0, S, H);
   }
-  // Slightly denser hems with a row of stitches just inside each
-  const hem = Math.round(W * 0.07);
+  // Slightly denser hems, with a dotted row of stitches just inside each edge
+  const hem = Math.round(W * 0.05);
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.fillRect(0, 0, hem, H);
   ctx.fillRect(W - hem, 0, hem, H);
-  ctx.fillStyle = 'rgba(255,255,255,0.3)';
-  const sx = Math.round(W * 0.1), sw = Math.max(1, Math.round(1.5 * S)), sl = 7 * S, gap = 12 * S;
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  const sx = Math.round(W * 0.085), sw = Math.max(1, Math.round(2 * S)), sl = 3.5 * S, gap = 9 * S;
   for (let y = 0; y < H; y += gap) {
     ctx.fillRect(sx, y, sw, sl);
     ctx.fillRect(W - sx - sw, y, sw, sl);
