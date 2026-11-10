@@ -325,12 +325,67 @@ a {
   }
   .footer {
     position: static;
-    padding: 1rem 1.5rem;
+    padding: 1rem 1.5rem 5rem;   /* room for the ID-card button, so it never sits on the clock */
     flex-direction: column;
     gap: 0.5rem;
     text-align: center;
   }
 }
+
+/* ============================================================
+   MOBILE ID CARD — floating button + full-screen overlay.
+   Only rendered at <= 900px (App.jsx), where .pane-left is hidden.
+   Above the scanline (999) and grain (998) overlays on purpose.
+   ============================================================ */
+.card-fab {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 1001;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;                       /* same corner as the terminal and the badge */
+  border: 1px solid var(--term-border);
+  background: var(--term-titlebar);
+  color: var(--accent);
+  box-shadow: var(--term-shadow);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.card-fab:active { transform: scale(0.94); }
+.card-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.card-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background-color: var(--bg-color);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 20px 20px;
+  animation: card-overlay-in 0.25s ease both;
+}
+@keyframes card-overlay-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.card-overlay__loading,
+.card-overlay__hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--muted-2);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.card-overlay__loading { top: 50%; }
+.card-overlay__hint { bottom: max(1.6rem, env(safe-area-inset-bottom)); padding: 0 5rem; }
 
 /* Terminal streaming cursor */
 @keyframes term-blink {
