@@ -11,9 +11,26 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url))
 const isAdminPrivate = (id = '') => id.replace(/\\/g, '/').includes('/src/admin/private/')
 const isAdminEntry   = (chunk)   => chunk.name === 'admin'
 
+// Dev-only: silence React's "Download the React DevTools" console notice. react-dom prints it when
+// the DevTools hook is missing or has no `checkDCE`. Vite's Fast Refresh runtime installs a hook
+// without one, so the notice shows on every `vite` reload. This installs the same hook shape first,
+// plus a no-op `checkDCE`; the refresh runtime then patches it as usual, so Fast Refresh keeps
+// working. (`isDisabled: true` would also hide the notice but switches Fast Refresh off.) If the
+// real DevTools extension is installed its hook already exists and this does nothing. Production
+// react-dom never prints the notice, hence `apply: 'serve'`.
+const quietDevtoolsNotice = {
+  name: 'quiet-react-devtools-notice',
+  apply: 'serve',
+  transformIndexHtml: () => [{
+    tag: 'script',
+    injectTo: 'head-prepend',
+    children: `if (!window.__REACT_DEVTOOLS_GLOBAL_HOOK__) { let id = 0; window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { renderers: new Map(), supportsFiber: true, inject: () => id++, onScheduleFiberRoot() {}, onCommitFiberRoot() {}, onCommitFiberUnmount() {}, checkDCE() {} }; }`,
+  }],
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), quietDevtoolsNotice],
   base: '/', // Custom domain — served at root, not a GitHub Pages subpath
   build: {
     sourcemap: true,

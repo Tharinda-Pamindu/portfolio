@@ -81,11 +81,12 @@ function App() {
         </footer>
       </div>
 
-      {/* Vercel Web Analytics + Speed Insights. Mounted here in App, NOT in main.jsx or Router.jsx,
-          so /tharinda/admin renders AdminPage without them and never shows up in the dashboard.
-          Both render nothing; off a Vercel deployment their script 404s and nothing breaks. */}
-      <Analytics />
-      <SpeedInsights />
+      {/* Vercel Web Analytics + Speed Insights. Mounted here in App, NOT in main.jsx, and the admin
+          panel is its own entry (src/admin/main.jsx) that never mounts them, so it is never tracked.
+          Both render nothing; off a Vercel deployment their script 404s and nothing breaks.
+          debug={false}: in `vite` dev both default to logging every view/vital to the console. */}
+      <Analytics debug={false} />
+      <SpeedInsights debug={false} />
     </>
   );
 }
