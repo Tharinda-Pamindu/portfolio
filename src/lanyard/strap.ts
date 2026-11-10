@@ -3,34 +3,37 @@ import { STRAP_JOINTS } from './physics';
 import { paintWeaveNormal } from './art';
 
 /* ───── The strap ─────
-   A woven band, not a line: a thin extruded ribbon (front face, back face, two edges) swept along
-   a chordal Catmull-Rom curve through the rope joints. Its width is in world units and the engine
-   maps world units to CSS pixels, so the strap is the same width on every screen and after every
-   resize with nothing to update.
+   Modelled on how a lanyard actually hangs from a peg: ONE length of webbing looped over the pin,
+   both ends crimped into the clamp. So there are two layers. They part around the pin (a small
+   teardrop), come together a little way down, and run as a doubled band into the clamp.
+
+   Each layer is a sheet swept along a chordal Catmull-Rom curve through the rope joints, offset
+   either side of it. Widths are world units and the engine maps world units to CSS pixels, so the
+   strap is the same width on every screen and after every resize with nothing to update.
 
    What makes it read as fabric rather than a stick:
-   • the joints it is drawn through are not the raw physics joints. Each one is followed by a
-     lightly under-damped spring, weighted toward the middle of the strap, so the band lags the
-     swing, bows, overshoots a little and settles — while both ends stay exactly where the pin
-     and the clamp are;
+   • the joints it is drawn through are not the raw physics joints. Each is followed by a lightly
+     under-damped spring, weighted toward the middle of the strap, so the band lags the swing,
+     bows, overshoots a little and settles — while both ends stay exactly on the pin and the clamp;
    • it carries the card's twist down its length and ends in the clamp's own frame;
-   • the back face has its own mirrored UVs, so the print reads correctly from both sides.
+   • the rear layer has mirrored UVs, so the print reads correctly from both sides.
 
    Nothing here allocates per frame. */
 
-const THICK      = 0.018;   // total thickness, world units — a hint, not a slab
-const FOLLOW_K   = 230;     // spring pulling a drawn joint toward its physics joint
-const FOLLOW_ZETA = 0.55;   // damping ratio: a small overshoot, then rest
-const MAX_LAG    = 0.42;    // drawn joints never stray further than this from the physics
-const CLAMP_DEPTH = 0.13;   // how far past the ring top the strap runs into the clamp
-/** Print starts this far below the pin, clear of the sewn fold, so the first word is never cut. */
-export const PRINT_LEAD = 0.3;
+const PIN_GAP     = 0.05;    // half the distance between the layers where they pass the pin
+const LAYER_GAP   = 0.007;   // …and where they lie together
+const MERGE_AT    = 0.34;    // fraction of the strap over which the teardrop closes
+const FOLLOW_K    = 230;     // spring pulling a drawn joint toward its physics joint
+const FOLLOW_ZETA = 0.55;    // damping ratio: a small overshoot, then rest
+const MAX_LAG     = 0.42;    // drawn joints never stray further than this from the physics
+const CLAMP_DEPTH = 0.13;    // how far past the ring top the strap runs into the clamp
+/** Print starts this far below the pin, so the first letter is clear of the bend. */
+export const PRINT_LEAD = 0.16;
 
 export interface StrapOptions {
   width: number;            // world units
   length: number;           // rest length, world units
   color: string;
-  accent: string;
   lowEnd: boolean;
   maxAnisotropy: number;
   track: <T extends { dispose(): void }>(x: T) => T;
@@ -38,6 +41,7 @@ export interface StrapOptions {
 
 export interface Strap {
   ribbon: THREE.Mesh;
+  /** The bend over the pin. Lives at the anchor and tilts with the strap. */
   fold: THREE.Group;
   /** Print tile: `aspect` = its length / width. */
   setPrint(source: HTMLCanvasElement | HTMLImageElement, aspect: number): void;
@@ -56,48 +60,43 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 
 export function createStrap(o: StrapOptions): Strap {
   const SEGS = o.lowEnd ? 40 : 80;            // curve samples − 1
-  const hw = o.width / 2, ht = THICK / 2;
+  const hw = o.width / 2;
   const N = SEGS + 1;
 
-  // ── Materials ──
+  // ── Materials: matte webbing with a light sheen ──
   const fabric: THREE.MeshPhysicalMaterialParameters = {
     color: 0xffffff, roughness: 0.75, metalness: 0, side: THREE.DoubleSide,
     sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a9a9a),
   };
   const mat = o.track(new THREE.MeshPhysicalMaterial(fabric));
-  const foldMat = o.track(new THREE.MeshPhysicalMaterial({ ...fabric, color: new THREE.Color(o.color) }));
-  let weave: THREE.CanvasTexture | null = null;
+  const bendMat = o.track(new THREE.MeshPhysicalMaterial({ ...fabric, color: new THREE.Color(o.color) }));
   if (!o.lowEnd) {
-    weave = o.track(new THREE.CanvasTexture(paintWeaveNormal()));
+    const weave = o.track(new THREE.CanvasTexture(paintWeaveNormal()));
     weave.wrapS = weave.wrapT = THREE.RepeatWrapping;
     weave.anisotropy = o.maxAnisotropy;
-    weave.repeat.set(7, Math.max(1, (o.length / o.width) * 7));
+    const across = Math.max(6, Math.round(o.width * 28));    // rib density stays the same at any width
+    weave.repeat.set(across, Math.max(1, (o.length / o.width) * across));
     mat.normalMap = weave;
     mat.normalScale.set(0.45, 0.45);
-    const foldWeave = o.track(weave.clone());
-    foldWeave.repeat.set(7, 3);
-    foldMat.normalMap = foldWeave;
-    foldMat.normalScale.set(0.45, 0.45);
+    const bendWeave = o.track(weave.clone());
+    bendWeave.repeat.set(across, 4);
+    bendMat.normalMap = bendWeave;
+    bendMat.normalScale.set(0.45, 0.45);
   }
 
-  // ── Ribbon geometry: 8 vertices per sample (front L/R, back L/R, left edge F/B, right edge F/B) ──
+  // ── Geometry: 4 vertices per sample — front layer L/R, rear layer L/R ──
   const geo = o.track(new THREE.BufferGeometry());
-  const pos = new Float32Array(N * 8 * 3);
-  const uv = new Float32Array(N * 8 * 2);
+  const pos = new Float32Array(N * 4 * 3);
+  const uv = new Float32Array(N * 4 * 2);
   const idx: number[] = [];
-  const HEM_U = 0.035;                        // the edges take the hem's colour from the print
   for (let i = 0; i < N; i++) {
-    const v = 1 - i / SEGS, b = i * 16;
-    uv[b] = 0;      uv[b + 1] = v;   uv[b + 2] = 1;       uv[b + 3] = v;     // front
-    uv[b + 4] = 1;  uv[b + 5] = v;   uv[b + 6] = 0;       uv[b + 7] = v;     // back: mirrored, so it reads
-    uv[b + 8] = HEM_U; uv[b + 9] = v; uv[b + 10] = HEM_U; uv[b + 11] = v;    // left edge
-    uv[b + 12] = HEM_U; uv[b + 13] = v; uv[b + 14] = HEM_U; uv[b + 15] = v;  // right edge
+    const v = 1 - i / SEGS, b = i * 8;
+    uv[b] = 0;     uv[b + 1] = v;   uv[b + 2] = 1;   uv[b + 3] = v;     // front layer
+    uv[b + 4] = 1; uv[b + 5] = v;   uv[b + 6] = 0;   uv[b + 7] = v;     // rear layer: mirrored, so it reads
     if (i < SEGS) {
-      const a = i * 8, n = a + 8;
-      idx.push(a, n, a + 1, a + 1, n, n + 1);                   // front (faces +normal)
-      idx.push(a + 2, a + 3, n + 2, a + 3, n + 3, n + 2);       // back
-      idx.push(a + 4, a + 5, n + 4, a + 5, n + 5, n + 4);       // left edge
-      idx.push(a + 6, n + 6, a + 7, a + 7, n + 6, n + 7);       // right edge
+      const a = i * 4, n = a + 4;
+      idx.push(a, n, a + 1, a + 1, n, n + 1);                 // front layer faces the camera
+      idx.push(a + 2, a + 3, n + 2, a + 3, n + 3, n + 2);     // rear layer faces away
     }
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -106,19 +105,13 @@ export function createStrap(o: StrapOptions): Strap {
   const ribbon = new THREE.Mesh(geo, mat);
   ribbon.frustumCulled = false;
 
-  // ── Fold over the pin: the strap wraps the rod and is sewn back onto itself ──
+  // ── The bend over the pin: half a tube joining the front layer to the rear one ──
   const fold = new THREE.Group();
-  const wrap = new THREE.Mesh(o.track(new THREE.CylinderGeometry(0.05, 0.05, o.width, 20, 1, true)), foldMat);
-  wrap.rotation.z = Math.PI / 2;
-  // Two layers lying on each other below the pin, a touch thicker than the strap itself
-  const lap = new THREE.Mesh(o.track(new THREE.BoxGeometry(o.width, 0.2, THICK * 2.6)), foldMat);
-  lap.position.y = -0.13;
-  const thread = o.track(new THREE.MeshStandardMaterial({ color: o.accent, roughness: 0.85 }));
-  const stitchGeo = o.track(new THREE.BoxGeometry(o.width * 0.84, 0.011, THICK * 2.6 + 0.006));
-  const stitchA = new THREE.Mesh(stitchGeo, thread), stitchB = new THREE.Mesh(stitchGeo, thread);
-  stitchA.position.y = -0.085;
-  stitchB.position.y = -0.2;
-  fold.add(wrap, lap, stitchA, stitchB);
+  const bend = new THREE.Mesh(
+    o.track(new THREE.CylinderGeometry(PIN_GAP, PIN_GAP, o.width, 24, 1, true, 0, Math.PI)), bendMat,
+  );
+  bend.rotation.z = Math.PI / 2;      // tube axis along the pin; the open half faces down the strap
+  fold.add(bend);
 
   // ── Drawn joints (spring followers) ──
   const drawn: THREE.Vector3[] = Array.from({ length: STRAP_JOINTS + 1 }, () => new THREE.Vector3());
@@ -187,11 +180,11 @@ export function createStrap(o: StrapOptions): Strap {
       pts[0].copy(joints[0]);
       pts[STRAP_JOINTS + 1].copy(attach).addScaledVector(endDir, CLAMP_DEPTH);
 
-      // 2. Fold tilts with the strap's first stretch
+      // 2. The bend over the pin tilts with the strap's first stretch
       tmp.subVectors(pts[1], pts[0]);
       if (tmp.lengthSq() > 1e-8) fold.quaternion.setFromUnitVectors(DOWN, tmp.normalize());
 
-      // 3. Sweep the band along the curve
+      // 3. Sweep both layers along the curve
       for (let i = 0; i < N; i++) curve.getPoint(i / SEGS, samples[i]);
       for (let i = 0; i < N; i++) {
         const t = i / SEGS;
@@ -210,21 +203,15 @@ export function createStrap(o: StrapOptions): Strap {
         }
         nor.crossVectors(tan, side);          // +z at rest: toward the camera
 
-        const p = samples[i], b = i * 24;
+        // Teardrop: wide apart at the pin, together by MERGE_AT, zero slope at both ends of the blend
+        const gap = LAYER_GAP + (PIN_GAP - LAYER_GAP) * (1 - smooth(Math.min(1, t / MERGE_AT)));
+        const p = samples[i], b = i * 12;
         const sx = side.x * hw, sy = side.y * hw, sz = side.z * hw;
-        const nx = nor.x * ht, ny = nor.y * ht, nz = nor.z * ht;
-        // front L, front R
-        pos[b]      = p.x - sx + nx; pos[b + 1]  = p.y - sy + ny; pos[b + 2]  = p.z - sz + nz;
-        pos[b + 3]  = p.x + sx + nx; pos[b + 4]  = p.y + sy + ny; pos[b + 5]  = p.z + sz + nz;
-        // back L, back R
-        pos[b + 6]  = p.x - sx - nx; pos[b + 7]  = p.y - sy - ny; pos[b + 8]  = p.z - sz - nz;
-        pos[b + 9]  = p.x + sx - nx; pos[b + 10] = p.y + sy - ny; pos[b + 11] = p.z + sz - nz;
-        // left edge F, B
-        pos[b + 12] = pos[b];     pos[b + 13] = pos[b + 1];  pos[b + 14] = pos[b + 2];
-        pos[b + 15] = pos[b + 6]; pos[b + 16] = pos[b + 7];  pos[b + 17] = pos[b + 8];
-        // right edge F, B
-        pos[b + 18] = pos[b + 3]; pos[b + 19] = pos[b + 4];  pos[b + 20] = pos[b + 5];
-        pos[b + 21] = pos[b + 9]; pos[b + 22] = pos[b + 10]; pos[b + 23] = pos[b + 11];
+        const nx = nor.x * gap, ny = nor.y * gap, nz = nor.z * gap;
+        pos[b]      = p.x - sx + nx; pos[b + 1]  = p.y - sy + ny; pos[b + 2]  = p.z - sz + nz;   // front L
+        pos[b + 3]  = p.x + sx + nx; pos[b + 4]  = p.y + sy + ny; pos[b + 5]  = p.z + sz + nz;   // front R
+        pos[b + 6]  = p.x - sx - nx; pos[b + 7]  = p.y - sy - ny; pos[b + 8]  = p.z - sz - nz;   // rear L
+        pos[b + 9]  = p.x + sx - nx; pos[b + 10] = p.y + sy - ny; pos[b + 11] = p.z + sz - nz;   // rear R
       }
       geo.attributes.position.needsUpdate = true;
       geo.computeVertexNormals();

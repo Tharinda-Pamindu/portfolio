@@ -271,7 +271,9 @@ export function paintStrap(
   const text = [content.name, ...content.roles].join('   •   ').toUpperCase() + '   •   ';
   const lead = Math.round(leadWidths * W);
   const [, pctx] = makeCanvas(8, 8);
-  let size = Math.round(46 * S);
+  // Type sits at under a quarter of the strap's width, with clear margins to the hems, the way
+  // lanyards are printed — and small enough that the whole name fits between the pin and the clamp.
+  let size = Math.round(30 * S);
   pctx.font = `700 ${size}px ${DISPLAY}`;
   let len = pctx.measureText(text).width;
   // Never clip the text to make it fit: shrink the type until one full run fits the tile

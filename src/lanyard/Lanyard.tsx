@@ -59,7 +59,7 @@ export default function Lanyard({
   name, roles = [], location, email, phone, site, monogram,
   photo, frontImage, backImage, strapImage,
   finish = 'glossy', cornerRadius = 16, size = 260, anchor = { x: 0.5, y: 0 },
-  strapLength = 230, strapColor = '#111111', strapWidth = 30, metalColor = '#c9ced6',
+  strapLength = 270, strapColor = '#111111', strapWidth = 52, metalColor = '#c9ced6',
   accentColor = '#CCFF00', creamColor = '#D9B08C',
   gravity = 26, damping = 0.55, elasticity = 0.25, breeze = 1, intro = 'drop', hold = false,
   className, style, ref,

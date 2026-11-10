@@ -186,7 +186,7 @@ export function createLanyard(container: HTMLElement, opts: LanyardOptions): Lan
   const nav = navigator as Navigator & { deviceMemory?: number };
   const lowEnd = (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
   const strap = createStrap({
-    width: strapW, length: opts.strapLength / ppu, color: opts.strapColor, accent: opts.accent,
+    width: strapW, length: opts.strapLength / ppu, color: opts.strapColor,
     lowEnd, maxAnisotropy: maxAniso, track,
   });
   const ribbon = strap.ribbon, fold = strap.fold;
