@@ -121,7 +121,7 @@ function stepRope(nodes, prev, drag, anchorX, anchorY) {
 }
 
 // ─── Flat Ribbon Geometry (matches real lanyard strap shape) ─────────────────
-const RIBBON_W    = 0.8;   // wide webbing strap
+const RIBBON_W    = 0.62;  // webbing strap (was 0.8: a narrower band shows more of the repeating print)
 const RIBBON_SEGS = SEG_COUNT * 8;   // 64 cross-sections: the bend near the clasp stays round, not faceted
 const STRAP_LEN   = SEG_COUNT * SEG_LEN;
 
@@ -195,7 +195,9 @@ const CARD_BODY   = '#16161d';                // extruded body: the bevel and ba
 const CARD_EDGE   = 'rgba(255,255,255,0.28)'; // neutral, not neon — the reference has no glow
 // The badge is a printed ID card, not a terminal — a geometric sans reads like the real thing.
 const FONT       = '"Poppins", "Space Mono", sans-serif';
-const FONT_FACES = ['700 64px "Poppins"', '600 64px "Poppins"', '400 64px "Poppins"'];
+// The strap's print is the page's own monospace, not the card's Poppins
+const STRAP_FONT = '"Space Mono", monospace';
+const FONT_FACES = ['700 64px "Poppins"', '600 64px "Poppins"', '400 64px "Poppins"', '700 64px "Space Mono"'];
 const CARD_W     = 2.8;
 const CARD_R     = 0.16;
 const CARD_DEPTH = 0.05;                      // flat core; the bevel adds to both faces
@@ -521,11 +523,26 @@ function useCardFaceTexture(photo, name, title, fontsReady, texW, maxAnisotropy)
 }
 
 // Lanyard strap: black webbing with the brand word printed large along it
-function useStrapTexture(fontsReady, texW, maxAnisotropy) {
+// Roles for the strap print: "Full-stack Developer and AI/ML Engineer" → two roles. Same joiners
+// the card face splits on (never "/", which would cut "AI/ML" in half).
+const strapRoles = (title) =>
+  String(title ?? '').split(/\s*(?:\band\b|&|\+|,)\s*/i).map((r) => r.trim()).filter(Boolean);
+
+// Lanyard strap, after the owner's reference: dark webbing, the roles repeating along it in bold
+// tracked monospace capitals with bullets between them, and a dotted row of stitches inside each edge.
+function useStrapTexture(title, fontsReady, texW, maxAnisotropy) {
   const tex = useMemo(() => {
-    // One tile = strap width × 8 widths of length, so glyphs keep their proportions.
-    // 256 px across at 1x, 512 on high-DPR screens (the strap is ~80 CSS px wide on screen).
-    const W = texW >= 1536 ? 512 : 256, H = W * 8, S = W / 256;
+    // 256 px across at 1x, 512 on high-DPR screens. The tile is exactly one run of the text long,
+    // so it repeats seamlessly and the glyphs keep their proportions at any strap length.
+    const W = texW >= 1536 ? 512 : 256, S = W / 256;
+    const family = fontsReady ? STRAP_FONT : 'monospace';
+    const roles = strapRoles(title);
+    const text = (roles.length ? roles : [BRAND]).map((r) => `${r.toUpperCase()}  \u2022  `).join('');
+    const size = Math.round(84 * S);                 // about a third of the strap's width
+    const probe = document.createElement('canvas').getContext('2d');
+    probe.font = `700 ${size}px ${family}`;
+    probe.letterSpacing = `${Math.round(size * 0.08)}px`;
+    const H = Math.min(4096, Math.max(W, Math.ceil(probe.measureText(text).width)));
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
@@ -536,36 +553,56 @@ function useStrapTexture(fontsReady, texW, maxAnisotropy) {
     ctx.fillStyle = '#17171f';
     ctx.fillRect(0, 0, W, H);
 
+    // The print goes down first: top → bottom, letter tops facing the strap's right edge
+    ctx.save();
+    ctx.translate(W / 2, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.font = `700 ${size}px ${family}`;
+    ctx.letterSpacing = `${Math.round(size * 0.08)}px`;
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ACCENT;
+    // Squeezed to the tile's exact length if the cap above shortened it, so the repeat stays seamless
+    ctx.fillText(text, 0, 4 * S, H);
+    ctx.restore();
+
+    // …then the weave over it, so the ink sits in the fabric instead of floating on top of it
+    for (let y = 0; y < H; y += 8 * S) {
+      ctx.fillStyle = `rgba(255,255,255,${0.02 + hash(y) * 0.02})`;
+      ctx.fillRect(0, y, W, 4 * S);
+      ctx.fillStyle = 'rgba(0,0,0,0.13)';
+      ctx.fillRect(0, y + 4 * S, W, 4 * S);
+    }
+
     // Cross-strap sheen: brighter down the middle, falling off at the edges, so the webbing reads
     // as a round, woven band instead of a flat cut-out.
     const sheen = ctx.createLinearGradient(0, 0, W, 0);
     sheen.addColorStop(0,    'rgba(255,255,255,0)');
-    sheen.addColorStop(0.5,  'rgba(255,255,255,0.09)');
+    sheen.addColorStop(0.5,  'rgba(255,255,255,0.07)');
     sheen.addColorStop(1,    'rgba(255,255,255,0)');
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, W, H);
 
-    // Stitched hems along both edges — the two bright lines are what make a lanyard read on black
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(9 * S, 0, 3 * S, H);
-    ctx.fillRect(W - 12 * S, 0, 3 * S, H);
-
-    // Text runs top → bottom with letter tops facing the strap's right edge
-    ctx.translate(W / 2, 40 * S);
-    ctx.rotate(Math.PI / 2);
-    ctx.font = `700 ${230 * S}px ${fontsReady ? FONT : 'monospace'}`;
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = ACCENT;
-    ctx.fillText(BRAND, 0, 0);
+    // Dotted stitches just inside both edges — these two rows are what make it read as a lanyard
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    const inset = Math.round(W * 0.085), dotW = Math.round(4 * S), dotL = 7 * S;
+    const count = Math.max(1, Math.round(H / (18 * S)));   // whole number of stitches per tile
+    for (let i = 0; i < count; i++) {
+      const y = (i * H) / count;
+      ctx.fillRect(inset, y, dotW, dotL);
+      ctx.fillRect(W - inset - dotW, y, dotW, dotL);
+    }
 
     const t = new THREE.CanvasTexture(c);
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
-    t.flipY = false;   // v = 0 at the anchor, so the print starts at the top of the tile
-    t.repeat.set(1, STRAP_LEN / (RIBBON_W * (H / W)));
+    t.flipY = false;   // v = 0 at the anchor, so the print reads downward from the top of the tile
+    // The ribbon's u runs right-to-left as seen from the camera (its side vector is tangent × forward),
+    // so the tile is mirrored across the strap here — without this every glyph reads backwards.
+    t.repeat.set(-1, STRAP_LEN / (RIBBON_W * (H / W)));
+    t.offset.x = 1;
     t.colorSpace = THREE.SRGBColorSpace;
     return finishTexture(t, maxAnisotropy);
-  }, [fontsReady, texW, maxAnisotropy]);
+  }, [title, fontsReady, texW, maxAnisotropy]);
   useEffect(() => () => tex.dispose(), [tex]);
   return tex;
 }
@@ -616,7 +653,7 @@ function Badge({ started, reducedMotion }) {
   const texW       = useMemo(() => faceTexWidth(), []);
   const photo      = useTexture(photoSrcFor(texW));
   const faceTex    = useCardFaceTexture(photo.image, profile?.name, profile?.title, fontsReady, texW, maxAniso);
-  const strapTex   = useStrapTexture(fontsReady, texW, maxAniso);
+  const strapTex   = useStrapTexture(profile?.title, fontsReady, texW, maxAniso);
   const fabricTex  = useFabricTexture(maxAniso);
   const cardGeo    = useMemo(() => buildCardGeo(), []);
   const hookGeo    = useMemo(() => buildHookGeo(), []);
@@ -789,6 +826,12 @@ function Badge({ started, reducedMotion }) {
         <primitive object={strapGeo} attach="geometry" />
         <meshPhysicalMaterial
           map={strapTex}
+          // The strap is lit (the card face is not), which left its print visibly duller than the
+          // card's. Feeding the same texture back as a little emission lifts the ink to match;
+          // the charcoal base is so dark that it barely moves. No bloom, so nothing glows.
+          emissive="#ffffff"
+          emissiveMap={strapTex}
+          emissiveIntensity={0.4}
           roughness={0.8}        // not fully matte: the fill lights need something to catch, or the
                                  // strap reads as a flat silhouette against a dark page
           metalness={0}
