@@ -24,6 +24,8 @@
   --border-glow: 0 0 10px rgba(0, 255, 65, 0.5);
   --footer-bg: rgba(5, 5, 16, 0.8);
   --scanline-opacity: 0.3;
+  /* Film grain over everything (see .grain). Static tile, so it costs nothing per frame. */
+  --grain-opacity: 0.045;
 
   --scrollbar-track: rgba(0, 0, 0, 0.5);
   --scrollbar-track-border: rgba(0, 255, 65, 0.1);
@@ -80,6 +82,7 @@
   --border-glow: 0 0 10px rgba(10, 143, 60, 0.25);
   --footer-bg: rgba(236, 238, 242, 0.85);
   --scanline-opacity: 0.08;
+  --grain-opacity: 0.03;
 
   --scrollbar-track: rgba(15, 23, 42, 0.06);
   --scrollbar-track-border: rgba(15, 23, 42, 0.08);
@@ -178,13 +181,18 @@ body {
 
 .header h1 {
   font-size: 1.8rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;   /* Space Mono sets wide at display sizes; pull the title together */
   color: var(--heading);
   font-weight: normal;
   text-shadow: var(--heading-halo);
 }
 .header p {
   color: var(--muted-2);   /* the role line is primary copy — --muted is too dim over the canvas */
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  letter-spacing: 0.04em;  /* a quieter, label-like role line under the name */
+  margin-top: 0.3rem;
   text-shadow: var(--heading-halo);
 }
 .header .featured {
@@ -227,6 +235,8 @@ body {
 .footer p,
 .footer span {
   color: var(--muted-2);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
 }
 
 /* Main panes */
@@ -269,6 +279,19 @@ body {
   opacity: var(--scanline-opacity);
 }
 
+/* Film grain: one 160px tile of SVG noise, fixed over the page, blended so it only breaks up flat
+   colour. It is a static image — no animation, no per-frame cost — and sits under the scanlines. */
+.grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 998;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
 /* Remove default link styles */
 a {
   color: inherit;
@@ -302,12 +325,67 @@ a {
   }
   .footer {
     position: static;
-    padding: 1rem 1.5rem;
+    padding: 1rem 1.5rem 5rem;   /* room for the ID-card button, so it never sits on the clock */
     flex-direction: column;
     gap: 0.5rem;
     text-align: center;
   }
 }
+
+/* ============================================================
+   MOBILE ID CARD — floating button + full-screen overlay.
+   Only rendered at <= 900px (App.jsx), where .pane-left is hidden.
+   Above the scanline (999) and grain (998) overlays on purpose.
+   ============================================================ */
+.card-fab {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 1001;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;                       /* same corner as the terminal and the badge */
+  border: 1px solid var(--term-border);
+  background: var(--term-titlebar);
+  color: var(--accent);
+  box-shadow: var(--term-shadow);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.card-fab:active { transform: scale(0.94); }
+.card-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.card-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background-color: var(--bg-color);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 20px 20px;
+  animation: card-overlay-in 0.25s ease both;
+}
+@keyframes card-overlay-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.card-overlay__loading,
+.card-overlay__hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--muted-2);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.card-overlay__loading { top: 50%; }
+.card-overlay__hint { bottom: max(1.6rem, env(safe-area-inset-bottom)); padding: 0 5rem; }
 
 /* Terminal streaming cursor */
 @keyframes term-blink {
@@ -414,4 +492,19 @@ a {
   font-size: 0.72rem;
   color: var(--preloader-pct);
   letter-spacing: 0.08em;
+}
+
+/* ============================================================
+   REDUCED MOTION — no blinking, typing or fades for people who asked
+   for less movement. The badge skips its intro drop and the terminal
+   prints whole lines (both check this query in JS); the physics itself
+   only moves when the visitor drags the card.
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

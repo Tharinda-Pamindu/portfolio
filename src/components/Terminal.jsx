@@ -312,10 +312,18 @@ function StreamingLine({ line, onDone }) {
   // therefore fresh state. If that key ever stops changing per line, this effect has to reset both.
   useEffect(() => {
     let cancelled = false;
-    const CHAR_DELAY = 18;
+    // Reduced motion: the whole line lands at once instead of being typed out
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const CHAR_DELAY = reduced ? 0 : 18;
 
     const tick = () => {
       if (cancelled) return;
+      if (reduced) {
+        idxRef.current = line.text.length;
+        setText(line.text);
+        setTimeout(() => { if (!cancelled) onDoneRef.current(); }, 0);
+        return;
+      }
       idxRef.current++;
       setText(line.text.slice(0, idxRef.current));
       if (idxRef.current < line.text.length) {

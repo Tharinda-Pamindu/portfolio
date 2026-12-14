@@ -55,8 +55,22 @@ This security policy applies to the following components of this project:
 ### 🔥 Firebase / Firestore
 
 - Firestore security rules are configured to allow **read-only** access to portfolio content from the client.
-- **Write access** to Firestore is restricted to authenticated admin sessions only.
+- **Write access** to Firestore is restricted, server-side by the rules, to a single Firebase Auth UID.
 - No user-submitted data is written directly to Firestore from the public site.
+
+### 🔐 Admin panel
+
+- The admin panel is a separate build entry; its code is **not part of the public bundle** and is only
+  served at a path configured by a server-side environment variable (`ADMIN_PATH`).
+- The dashboard code is served only to requests carrying a valid session cookie. The cookie is issued
+  by `/api/admin/session` after the Firebase ID token has been verified server-side and matched
+  against the admin UID (`ADMIN_UID`); it is signed (HMAC-SHA256, `SESSION_SECRET`), `httpOnly`,
+  `Secure`, `SameSite=Strict`, and expires after 8 hours.
+- The session endpoint checks the request `Origin`, requires a custom request header (CSRF), and is
+  rate-limited per IP. Requests that don't match return **404**, as do the old admin URL and the
+  panel's real file name, so the panel does not announce its existence.
+- Admin responses carry `X-Robots-Tag: noindex, nofollow`. The path is deliberately **not** listed in
+  `robots.txt` or the sitemap.
 
 ### 📧 EmailJS
 

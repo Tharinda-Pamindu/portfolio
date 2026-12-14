@@ -27,9 +27,10 @@ export default defineConfig([
     },
   },
   {
-    // `api/` is Vercel serverless, not browser code: it needs Node globals (`process`) and has
-    // no React in it. Without this override every `process.env` read is reported as no-undef.
-    files: ['api/**/*.js'],
+    // `api/`, `lib/` and `middleware.js` run on Vercel's Node runtime, not in the browser: they need
+    // Node globals (`process`, `Buffer`) and have no React in them. Without this override every
+    // `process.env` read is reported as no-undef.
+    files: ['api/**/*.js', 'lib/**/*.js', 'middleware.js'],
     languageOptions: {
       globals: globals.node,
       sourceType: 'module',

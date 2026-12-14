@@ -1,12 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-} from 'firebase/auth';
-import { auth } from '../firebase';
-import { useFirestore } from '../hooks/useFirestore';
-import './AdminPage.css';
+import React, { useState, useCallback, useEffect } from 'react';
+import { useFirestore } from '../../hooks/useFirestore';
+
+/* ───── Admin dashboard (PRIVATE chunk) ─────
+   This file is the sidebar + CRUD dashboard only. Login lives in ../AdminApp.jsx, which lazy-loads
+   this module after the server has issued a session cookie. The build names everything under
+   src/admin/private/ as assets/admin/private/*, and middleware.js refuses those files without a
+   valid session, so this code never reaches a visitor who hasn't signed in as the admin. Keep
+   anything that should stay out of reach in this folder; keep the login shell out of it. */
 
 const SECTIONS = [
   { key: 'profile',        label: '⚙ Profile',        type: 'single', collection: 'profile', docId: 'main' },
@@ -349,37 +349,15 @@ function MultiSection({ section, firestore, showToast }) {
 }
 
 // ══════════════════════════════════════════════
-//  MAIN ADMIN PAGE
+//  DASHBOARD
 // ══════════════════════════════════════════════
-export default function AdminPage() {
-  const [user, setUser] = useState(undefined);        // undefined=loading, null=no user
+export default function AdminDashboard({ user, onLogout }) {
   const [activeSection, setActiveSection] = useState('profile');
   const [toast, setToast] = useState(null);
-
-  // Auth state listener
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => setUser(u));
-    return unsub;
-  }, []);
 
   const showToast = useCallback((msg, type) => setToast({ msg, type }), []);
   const firestore = useFirestore();
 
-  const handleLogout = async () => {
-    await signOut(auth);
-  };
-
-  // Loading
-  if (user === undefined) {
-    return <div className="admin-page admin-login"><div className="admin-login__card" style={{ textAlign: 'center' }}><span className="admin-spinner" /> Checking auth...</div></div>;
-  }
-
-  // State 1: Login form
-  if (!user) {
-    return <div className="admin-page"><LoginForm showToast={showToast} />{toast && <Toast {...toast} onDone={() => setToast(null)} />}</div>;
-  }
-
-  // State 3: Dashboard
   const section = SECTIONS.find(s => s.key === activeSection) || SECTIONS[0];
 
   return (
@@ -388,7 +366,7 @@ export default function AdminPage() {
         <aside className="admin-sidebar">
           <div className="admin-sidebar__header">
             <div className="admin-sidebar__brand">⌘ Admin Panel</div>
-            <div className="admin-sidebar__user">{user.email}</div>
+            <div className="admin-sidebar__user">{user?.email}</div>
           </div>
           <nav className="admin-sidebar__nav">
             {SECTIONS.map(s => (
@@ -401,7 +379,7 @@ export default function AdminPage() {
           </nav>
           <div className="admin-sidebar__footer">
             <button className="admin-sidebar__back" onClick={() => window.location.href = '/'}>← Back to Portfolio</button>
-            <button className="admin-btn admin-btn--small admin-btn--danger" onClick={handleLogout}>Logout</button>
+            <button className="admin-btn admin-btn--small admin-btn--danger" onClick={onLogout}>Logout</button>
           </div>
         </aside>
 
@@ -416,57 +394,3 @@ export default function AdminPage() {
     </div>
   );
 }
-
-// ── Login Form (Step 1) ──
-function LoginForm({ showToast }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!email || !password) return;
-    setLoading(true);
-    setError('');
-
-    try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-      showToast('Login successful!', 'success');
-    } catch (err) {
-      const messages = {
-        'auth/user-not-found': 'No account found with this email.',
-        'auth/wrong-password': 'Incorrect password.',
-        'auth/invalid-credential': 'Invalid email or password.',
-        'auth/too-many-requests': 'Too many attempts. Try again later.',
-      };
-      setError(messages[err.code] || err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="admin-login">
-      <div className="admin-login__card">
-        <h1 className="admin-login__title">⌘ Admin Access</h1>
-        <p className="admin-login__subtitle">Enter your credentials</p>
-        <form className="admin-login__form" onSubmit={handleSubmit}>
-          <div className="admin-input-group">
-            <label>Email</label>
-            <input className="admin-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@example.com" autoFocus />
-          </div>
-          <div className="admin-input-group">
-            <label>Password</label>
-            <input className="admin-input" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
-          </div>
-          <button className="admin-btn admin-btn--primary" type="submit" disabled={loading}>
-            {loading ? <><span className="admin-spinner" /> Signing in...</> : 'Sign In →'}
-          </button>
-          {error && <div className="admin-error">{error}</div>}
-        </form>
-      </div>
-    </div>
-  );
-}
-

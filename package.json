@@ -16,6 +16,7 @@
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.5.0",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/functions": "^3.11.1",
     "@vercel/speed-insights": "^2.0.0",
     "firebase": "^12.12.0",
     "gh-pages": "^6.3.0",
@@ -27,11 +28,13 @@
     "@eslint/js": "^9.39.4",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.183.1",
     "@vitejs/plugin-react": "^6.0.1",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
+    "typescript": "^7.0.2",
     "vite": "^8.0.4"
   }
 }

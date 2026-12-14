@@ -15,6 +15,7 @@ function App() {
   const [ready, setReady]             = useState(false);
   const [currentDate, setCurrentDate] = useState(formatDate);
   const [isMobile, setIsMobile]       = useState(window.innerWidth <= 900);
+  const [cardOpen, setCardOpen]       = useState(false);   // mobile only: the badge in an overlay
   const { data: profile }             = useProfile();
 
   useEffect(() => {
@@ -22,6 +23,20 @@ function App() {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Mobile ID-card overlay: Esc closes it, the page behind doesn't scroll while it is open
+  const showCard = isMobile && cardOpen;
+  useEffect(() => {
+    if (!showCard) return;
+    const onKey = (e) => { if (e.key === 'Escape') setCardOpen(false); };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showCard]);
 
   // Tick every second so the clock stays live
   useEffect(() => {
@@ -50,6 +65,7 @@ function App() {
       </a>
 
       <div className="app-container" style={{ opacity: ready ? 1 : 0, transition: 'opacity 0.5s ease' }}>
+        <div className="grain" aria-hidden="true"></div>
         <div className="scanlines" aria-hidden="true"></div>
         
         <header className="header" role="banner" aria-label="Site header">
@@ -80,11 +96,49 @@ function App() {
         </footer>
       </div>
 
-      {/* Vercel Web Analytics + Speed Insights. Mounted here in App, NOT in main.jsx or Router.jsx,
-          so /tharinda/admin renders AdminPage without them and never shows up in the dashboard.
-          Both render nothing; off a Vercel deployment their script 404s and nothing breaks. */}
-      <Analytics />
-      <SpeedInsights />
+      {/* Mobile: the 3D badge has no room beside the terminal, so it is not mounted (see above).
+          A button in the bottom-right corner opens it in a full-screen overlay instead; the Card3D
+          chunk and the portrait are only fetched when it is first opened. */}
+      {isMobile && ready && (
+        <>
+          {showCard && (
+            <div id="id-card-overlay" className="card-overlay" role="dialog" aria-modal="true" aria-label="3D ID card">
+              <Suspense fallback={<p className="card-overlay__loading">Loading ID card...</p>}>
+                <Card3D started />
+              </Suspense>
+              <p className="card-overlay__hint" aria-hidden="true">Drag the card to swing it</p>
+            </div>
+          )}
+          <button
+            type="button"
+            className="card-fab"
+            onClick={() => setCardOpen(o => !o)}
+            aria-label={showCard ? 'Close ID card' : 'Show ID card'}
+            aria-expanded={showCard}
+            aria-controls="id-card-overlay"
+          >
+            {showCard ? (
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2v4" />
+                <rect x="5" y="6" width="14" height="16" rx="2.5" />
+                <circle cx="12" cy="12.5" r="2.4" />
+                <path d="M8.5 18.5c.6-1.7 2-2.5 3.5-2.5s2.9.8 3.5 2.5" />
+              </svg>
+            )}
+          </button>
+        </>
+      )}
+
+      {/* Vercel Web Analytics + Speed Insights. Mounted here in App, NOT in main.jsx, and the admin
+          panel is its own entry (src/admin/main.jsx) that never mounts them, so it is never tracked.
+          Both render nothing; off a Vercel deployment their script 404s and nothing breaks.
+          debug={false}: in `vite` dev both default to logging every view/vital to the console. */}
+      <Analytics debug={false} />
+      <SpeedInsights debug={false} />
     </>
   );
 }
